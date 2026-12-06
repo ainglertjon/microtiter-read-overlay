@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+*.pkl
+# batch output lands next to the run folder ("Run 010", "Run010 - Processed", QC_Summary.csv)
+demo/Run */
+out/

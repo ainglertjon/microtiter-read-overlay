@@ -1,0 +1,99 @@
+# bmd-overlay
+
+**Reads broth microdilution (BMD) worksheets and plate photos, and shows which MIC calls need a second look.**
+
+In antimicrobial susceptibility testing, a lab reads each 96-well plate, records the minimum inhibitory concentration (MIC) for every drug on a paper worksheet, and photographs the plate. Checking that the recorded MICs match the plates, and that only approved results are reported, is slow work done by hand.
+
+This tool does the repetitive part and keeps a person in charge of the doubtful cases:
+
+1. **Reads the scanned worksheets** with local OCR (Tesseract). A result is kept only when two independent reads agree, the value is a legal two-fold dilution for that drug's range, the replicate's Status is ticked *Approved* and *Do Not Send* is empty.
+2. **Holds back anything doubtful** instead of guessing, for example:
+   - a `>` or `<=` that one read saw and the other didn't;
+   - a top-of-range value that could be missing its `>`;
+   - two ticked status boxes (a correction);
+   - a Do Not Send box it can't find.
+3. **Lets you choose how held cells are settled.** A dialog shows how many there are and what asking Claude would cost, then:
+   - **Review myself:** a review window shows each cell's row from the scan with the cell outlined. Enter accepts, typing corrects, A/R/D sets a status.
+   - **Ask Claude:** each cell is sent as a cropped image of the drug labels plus that one replicate's columns.
+   - **Leave for later:** cells go to a review CSV.
+4. **Reads handwritten colony counts** from the run log with Claude (for example `55/59 → 57`), then checks in code that each count is the mean of its plate counts.
+5. **Draws the well grid on each plate photo**, marks the MIC calls and breakpoints, and scores every well's brightness against the growth and negative controls. Calls that don't fit the plate are flagged: a clear well below the MIC, trailing growth, skipped wells, or an MIC well that looks like growth.
+6. **Builds one composite per isolate:** the replicate overlays plus its purity plate photo, with a `QC_Summary.csv` of every check and a gallery that shows the flagged composites first.
+
+## Results on the demo run
+
+These figures are from the full simulated run that the demo sample comes from: 113 plate photos and 78 worksheet pages.
+
+| | |
+|---|---|
+| Results kept by local OCR alone | 340, with **0 wrong** in a hand check of 137 values and 25 statuses |
+| Held cells settled by Claude | 172 of 176 |
+| Approved values checked by hand after Claude | 92 of 92 correct |
+| Handwritten colony counts | 16 of 16 read correctly, all consistent with their plate counts |
+| MIC calls checked against plate images | 408, of which 54 (13%) were flagged for a person to look at |
+
+The aim is not to remove the reviewer. It's to make *"review only what's flagged"* safe: the tool would rather hold a cell than pass a wrong value.
+
+## Getting started
+
+Requirements:
+- Python 3.10+
+- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), installed at `%LOCALAPPDATA%\Programs\Tesseract-OCR` or `C:\Program Files\Tesseract-OCR`
+- Windows, for the desktop GUI (Tkinter)
+
+```bash
+pip install -r requirements.txt
+python smart_grid_gui.py
+```
+
+In the window, drop `demo/CTA Run 10` onto the top box and tick **Read MICs from the worksheet PDFs**. Then press **Run Smart Grid**.
+
+Claude is optional. To use it, set an API key before starting:
+
+```powershell
+setx ANTHROPIC_API_KEY "sk-ant-..."   # then open a new terminal
+```
+
+Without a key, held cells go to the review window or the review CSV, and the colony counts are skipped.
+
+**Step by step (file mode):** drop up to four plate photos instead of a folder. Each image goes through:
+1. a flip check (Tab flips, Enter confirms);
+2. grid alignment (the keyboard nudges and rotates the grid until the dots sit on the wells);
+3. MIC selection (left-click adds a call, right-click removes one);
+4. a review of the composite before saving.
+
+**Worksheets only, from the command line:**
+
+```bash
+python worksheet_reader.py 10 "demo/CTA Run 10/Run 10 combined.pdf" --images "demo/CTA Run 10" --out-dir out --no-api
+```
+
+## Demo data
+
+`demo/CTA Run 10/` is a small sample of one run:
+- the run log (5 pages, with the handwritten colony counts);
+- worksheets for 2 QC strains and 3 isolates (one Approved, two marked Repeat);
+- their plate photos and purity plate photos.
+
+The results are simulated, and the files have been de-identified: study, lab, sponsor and staff names were removed from the scans and replaced with neutral labels (`DEMO-01`, "Lab Tech", "Sponsor").
+
+## Files
+
+```
+smart_grid_gui.py         desktop app: file mode, batch mode, review and summary windows
+add_smart_grid.py         plate grid detection, overlays, brightness QC, panel layouts and breakpoints
+worksheet_reader.py       worksheet PDFs -> MIC CSV (OCR, legal-value checks, held cells, Claude questions)
+worksheet_review.py       held-cell dialog and review window
+calibrate_grid_bounds.py  measures where the wells sit on a set of plate photos
+grid_calibration.json     the measurements used for grid placement
+demo/                     de-identified sample run
+```
+
+## Limitations
+
+- Plate layouts, breakpoint lines and QC ranges are built in for the panels this was developed on (Acinetobacter, Enterobacterales, Pseudomonas and Staphylococcus panels). Other panels need their own tables in `add_smart_grid.py`.
+- The worksheet reader is tuned to one worksheet layout. Its checks hold back cells rather than guess, so an unfamiliar layout produces more held cells, not silent errors.
+
+## License
+
+MIT
