@@ -1,6 +1,6 @@
-# bmd-overlay
+# microtiter-read-overlay
 
-**Reads broth microdilution (BMD) worksheets and plate photos, and shows which MIC calls need a second look.**
+**Reads broth microdilution (BMD) worksheets and microtiter plate photos, and shows which MIC calls need a second look.**
 
 In antimicrobial susceptibility testing, a lab reads each 96-well plate, records the minimum inhibitory concentration (MIC) for every drug on a paper worksheet, and photographs the plate. Checking that the recorded MICs match the plates, and that only approved results are reported, is slow work done by hand.
 
