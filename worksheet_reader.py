@@ -219,7 +219,7 @@ def _steps(value):
 def drug_code(name):
     """Worksheet drug label ('AmpSulb', 'CeftolTazo', 'Minocycline') -> TESTCODE."""
     raw = re.sub(r'[^A-Za-z]', '', name or '')
-    if not raw:
+    if len(raw) < 3:            # 'AM' from a timestamp is not Amikacin
         return None
     if raw.lower() in DRUG_ALIASES:
         return DRUG_ALIASES[raw.lower()]
@@ -259,7 +259,13 @@ def is_table_end(text):
     """Leading-cell text that marks the end of the susceptibility table
     (Identification Tests / Chain of Custody / sign-off tables)."""
     first = re.sub(r'[^a-z/]', '', (text or '').lower().split(' ')[0]) if text else ''
-    if 'identification' in (text or '').lower():
+    if 'identification' in (text or '').lower() or 'custody' in (text or '').lower():
+        return True
+    # A dated row ('09/16/2026 10:10 AM') is the custody / storage log under the table.
+    if re.match(r'\W*\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{2,4}', text or ''):
+        return True
+    # ...or its time of day when OCR garbles the date ('UWEOIZUZ0 11:59 AM').
+    if re.search(r'\d{1,2}\s*[:.°/]?\s*\d{2}\s+[AP][MNVI1][A-Z]?\W*$', text or ''):
         return True
     return bool(first) and bool(difflib.get_close_matches(first.replace('/', ''), _STOP_WORDS, n=1, cutoff=0.7))
 
@@ -607,6 +613,8 @@ class WorksheetReader:
         self.blocks = {}            # (run, pos, panel) -> block dict (newest wins)
         self.questions = []         # unresolved items for the review CSV
         self.api_calls = 0
+        self.claude_checks = []     # audit of held cells sent to Claude (write_claude_checks)
+        self._last_api = None
         self.runsheet_pages = []    # run log pages (handwritten colony counts)
 
     # -- public ------------------------------------------------------------
@@ -1465,6 +1473,9 @@ class WorksheetReader:
                            "reason": {"type": "string"}},
             "required": ["result", "readable", "reason"], "additionalProperties": False})
         self.api_calls += 1
+        self._last_api = {'png': png, 'answer': (ans or {}).get('result', ''),
+                          'readable': (ans or {}).get('readable'), 'reason': (ans or {}).get('reason', ''),
+                          'error': '' if ans else _api_note['error'] or 'no answer'}
         if not ans or not ans.get('readable'):
             return None
         return validate_result(normalize_result(ans.get('result', '')), rng)
@@ -1486,6 +1497,8 @@ class WorksheetReader:
                          "required": ["ticked"], "additionalProperties": False})
         self.api_calls += 1
         t = (ans or {}).get('ticked')
+        self._last_api = {'png': png, 'answer': t or '', 'readable': t not in (None, 'unclear'),
+                          'reason': '', 'error': '' if ans else _api_note['error'] or 'no answer'}
         return t if t in ('Approved', 'Repeat', 'Do Not Transfer') else None
 
     def _question(self, p, sheet, panel, g, item, ocr_text, issue, ctx=None):
@@ -1539,16 +1552,92 @@ class WorksheetReader:
         for i, q in enumerate(qs, 1):
             progress(f"Asking Claude: {i} of {len(qs)}  ({done} settled)")
             ctx = q['_ctx']
+            self._last_api = None
             if ctx['kind'] == 'status':
                 ans = self._ask_api_status(ctx['p'], ctx['g'], ctx['cell'])
             elif self.claude_can_settle(q):
                 ans = self._ask_api(ctx['p'], None, ctx['g'], ctx['cell'], ctx['rng'], ctx['code'], ctx['drug'])
             else:
                 ans = None
+            self._record_check(q, ans)
             if ans:
                 self.apply_answer(q, ans, by='api')
                 done += 1
         return done
+
+    def _record_check(self, q, final):
+        """Audit row for one held cell sent to Claude: what OCR called it, what
+        Claude answered, and what was kept."""
+        last = self._last_api or {}
+        ctx = q['_ctx']
+        m = re.search(r"'([^']*)'", q['issue'])
+        ocr_call = m.group(1) if m else normalize_result(q['ocr_text'] or '') if ctx['kind'] != 'status' else ''
+        if final:
+            outcome = 'settled' if not ocr_call or ocr_call == final else 'settled - changed'
+        elif last.get('error'):
+            outcome = f"not settled - {last['error']}"
+        elif not last.get('readable'):
+            outcome = 'not settled - Claude could not read it'
+        else:
+            outcome = 'not settled - answer not a legal value'
+        self.claude_checks.append({
+            'source': q['source'], 'page': q['page'], 'sheet': q['sheet'], 'run': q['run'],
+            'position': q['position'], 'panel': q['panel'], 'item': q['item'],
+            'drug': ctx.get('drug', '') if ctx['kind'] != 'status' else 'Status',
+            'range': ('-'.join(fmt_value(x) for x in ctx['rng']) if ctx.get('rng') else ''),
+            'why_held': q['issue'], 'ocr_text': q['ocr_text'], 'ocr_call': ocr_call,
+            'claude_answer': last.get('answer', ''), 'claude_reason': last.get('reason', ''),
+            'final': final or '', 'outcome': outcome, '_png': last.get('png')})
+
+    def write_claude_checks(self, out_dir, tag):
+        """'RunNNN - Claude Checks.csv' and a viewable .html with the crop Claude saw
+        for each cell. Returns the paths written ([] when nothing was asked)."""
+        if not self.claude_checks:
+            return []
+        import html as _html
+        cols = [k for k in self.claude_checks[0] if not k.startswith('_')]
+        csv_path = os.path.join(out_dir, f"{tag} - Claude Checks.csv")
+        with open(csv_path, 'w', newline='', encoding='utf-8') as fh:
+            w = csv.DictWriter(fh, fieldnames=cols, extrasaction='ignore')
+            w.writeheader()
+            w.writerows(self.claude_checks)
+        n = len(self.claude_checks)
+        counts = {}
+        for r in self.claude_checks:
+            k = r['outcome'].split(' - ')[0] if r['outcome'].startswith('not') else r['outcome']
+            counts[k] = counts.get(k, 0) + 1
+        e = _html.escape
+        rows = []
+        for r in self.claude_checks:
+            img = (f'<img src="data:image/png;base64,{base64.b64encode(r["_png"]).decode()}">'
+                   if r.get('_png') else '<i>no crop</i>')
+            cls = 'chg' if r['outcome'] == 'settled - changed' else 'ok' if r['final'] else 'held'
+            rows.append(
+                f'<tr class="{cls}"><td>{e(r["sheet"])}<br>Pos {e(str(r["position"]))}<br>'
+                f'<small>{e(r["source"])} p{r["page"]}</small></td>'
+                f'<td><b>{e(r["item"])}</b><br><small>{e(r["drug"])} {e(r["range"])}</small></td>'
+                f'<td class="v">{e(r["ocr_call"]) or "&ndash;"}</td>'
+                f'<td class="v">{e(r["claude_answer"]) or "&ndash;"}</td>'
+                f'<td class="v"><b>{e(r["final"]) or "held"}</b></td>'
+                f'<td><small>{e(r["why_held"])}</small><br>{e(r["outcome"])}'
+                f'{"<br><small>Claude: " + e(r["claude_reason"]) + "</small>" if r["claude_reason"] else ""}</td>'
+                f'<td>{img}</td></tr>')
+        summary = ' &middot; '.join(f'{e(k)}: {v}' for k, v in counts.items())
+        page = f"""<!doctype html><meta charset="utf-8"><title>{tag} Claude checks</title>
+<style>body{{font:14px system-ui,sans-serif;margin:16px;background:#fff;color:#222}}
+table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #ddd;padding:6px;vertical-align:top;text-align:left}}
+th{{position:sticky;top:0;background:#f4f4f4}}td.v{{font:16px ui-monospace,monospace;white-space:nowrap}}
+tr.chg{{background:#fff4d6}}tr.held{{background:#fde8e8}}img{{max-width:560px;border:1px solid #ccc}}
+.k span{{display:inline-block;padding:2px 8px;margin-right:6px;border-radius:4px}}</style>
+<h1>{tag}: cells checked by Claude</h1>
+<p>{n} held cell(s) sent to Claude ({API_MODEL}). {summary}</p>
+<p class="k"><span style="background:#fff4d6">changed from the OCR call</span><span style="background:#fde8e8">still held for review</span></p>
+<table><tr><th>Sheet</th><th>Item</th><th>OCR call</th><th>Claude</th><th>Kept</th><th>Why held / outcome</th><th>Crop sent to Claude</th></tr>
+{''.join(rows)}</table>"""
+        html_path = os.path.join(out_dir, f"{tag} - Claude Checks.html")
+        with open(html_path, 'w', encoding='utf-8') as fh:
+            fh.write(page)
+        return [csv_path, html_path]
 
     def review_image(self, q, max_width=1100):
         """RGB numpy image for the review window: the replicate's header and the
@@ -1788,7 +1877,40 @@ def _make_client():
         return None
 
 
+# Last API outcome, for the audit of what Claude was asked ('' = answered).
+_api_note = {'error': ''}
+
+
+def _api_cache_dir():
+    """Saved Claude answers, keyed by the exact request, so a rerun of the same
+    worksheets doesn't pay twice. Local only (holds worksheet-derived answers)."""
+    d = os.environ.get('MTR_CLAUDE_CACHE') or os.path.join(
+        os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'microtiter-read-overlay', 'claude_cache')
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
 def _api_json(client, png_bytes, question, schema):
+    import hashlib
+    key = hashlib.sha256(json.dumps([API_MODEL, question, schema], sort_keys=True).encode()
+                         + png_bytes).hexdigest()
+    path = os.path.join(_api_cache_dir(), key + '.json')
+    if os.path.isfile(path):
+        try:
+            with open(path, encoding='utf-8') as fh:
+                _api_note['error'] = ''
+                return json.load(fh)
+        except (OSError, ValueError):
+            pass
+    ans = _api_json_call(client, png_bytes, question, schema)
+    if ans is not None:
+        _api_note['error'] = ''
+        with open(path, 'w', encoding='utf-8') as fh:
+            json.dump(ans, fh)
+    return ans
+
+
+def _api_json_call(client, png_bytes, question, schema):
     import anthropic
     try:
         resp = client.beta.messages.create(
@@ -1804,19 +1926,25 @@ def _api_json(client, png_bytes, question, schema):
                 {"type": "text", "text": question}]}],
         )
     except anthropic.RateLimitError:
+        _api_note['error'] = 'rate limited'
+        print("  ! Claude API rate limited; question left for review.")
         return None
     except anthropic.APIStatusError as e:
+        _api_note['error'] = f"API error {e.status_code}"
         print(f"  ! Claude API error {e.status_code}: {e.message}")
         return None
     except anthropic.APIConnectionError:
+        _api_note['error'] = 'API unreachable'
         print("  ! Claude API unreachable; question left for review.")
         return None
     if resp.stop_reason in ('refusal', 'max_tokens'):
+        _api_note['error'] = f"stopped: {resp.stop_reason}"
         return None
     text = next((b.text for b in resp.content if b.type == 'text'), None)
     try:
         return json.loads(text) if text else None
     except json.JSONDecodeError:
+        _api_note['error'] = 'answer not JSON'
         return None
 
 
@@ -1856,6 +1984,11 @@ def build_worksheet_csvs(run_number, pdf_paths, out_dir, use_api=True, log=print
     if review is not None:
         review(reader)
     paths = reader.write(out_dir, tag)
+    try:
+        for p in reader.write_claude_checks(out_dir, tag):
+            log(f"  + {p}")
+    except PermissionError as e:
+        log(f"  ! Claude check report not written (file open elsewhere? close it and rerun): {e.filename}")
     n_rows = len(reader.rows())
     log(f"  Worksheet results kept: {n_rows}  |  questions sent to Claude: {reader.api_calls}"
         f"  |  left for review: {len(reader.questions)}")
