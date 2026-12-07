@@ -1134,6 +1134,178 @@ def analyze_mic_brightness_qc(gray, row_positions, col_positions, col_spacing,
     return results
 
 
+# ---------------------------------------------------------------------------
+# Issue markers on the overlay: a filled corner of the MIC well's grid square
+# per issue (colour = issue type), a dashed ring in the same colour on the
+# well(s) behind it, and one legend strip at the bottom of the composite.
+# ---------------------------------------------------------------------------
+QC_ISSUES = {   # number -> (kind, colour, generic description)
+    1: ('flag', (230, 25, 75), "MIC well looks like growth"),
+    2: ('flag', (245, 130, 48), "Well below the MIC looks clear - call may be too high"),
+    3: ('flag', (255, 225, 25), "Top well looks clear on a '>' call - call may be too high"),
+    4: ('flag', (240, 50, 230), "2+ wells above the MIC show growth (skips)"),
+    5: ('flag', (145, 30, 180), "2+ skipped (clear) wells below the MIC"),
+    6: ('flag', (70, 240, 240), "Trailing: 2+ weak-growth wells directly below the MIC"),
+    7: ('flag', (255, 255, 255), "GC/NC don't fit - check the plate orientation"),
+    8: ('note', (250, 190, 212), "Note: 1 well above the MIC shows growth (1 skip allowed)"),
+    9: ('note', (200, 170, 255), "Note: 1 skipped well below the MIC (1 skip allowed)"),
+    10: ('note', (0, 150, 150), "Note: trailing below the MIC (expected for this drug)"),
+    11: ('sheet', (170, 110, 40), "Worksheet: replicate differs from the others by 2+ dilutions (value held back)"),
+}
+_CORNER_ORDER = (3, 2, 1, 0)    # bottom-right, bottom-left, top-right, top-left (drug label)
+
+
+def qc_issue_marks(ab_name, r):
+    """[(issue number, anchor cell, [cells behind it])] for one antibiotic's
+    brightness-QC result. The anchor is the MIC well (top well on a '>' call)."""
+    wells = r.get('wells') or []
+    if not wells or r['status'] == 'NO CALL':
+        return []
+    cells = [(w[1], w[2]) for w in wells]
+    k = cells.index(r['mic_cell']) if r.get('mic_cell') in cells else len(cells)
+    anchor = cells[k] if k < len(cells) else cells[-1]
+    t = QC_MIC_MAX_BY_DRUG.get(ab_name, QC_MIC_MAX)
+    clear = [not w[5] for w in wells[:k]]
+    skips_below = [cells[i] for i in range(k) if clear[i] and not all(clear[i + 1:])]
+    above = [cells[i] for i in range(k + 1, len(cells)) if wells[i][4] > t]
+    trail = cells[k - r.get('weak_below', 0):k] if r.get('weak_below') else []
+    out = []
+    for text in r['reasons'] + r['notes']:
+        is_note = text in r['notes']
+        if text.startswith('orientation'):
+            out.append((7, None, []))
+        elif text.startswith('MIC well looks like growth'):
+            out.append((1, anchor, [anchor]))
+        elif text.startswith('well below the MIC looks clear'):
+            out.append((2, anchor, cells[k - 1:k]))
+        elif text.startswith('top well looks clear'):
+            out.append((3, anchor, [cells[-1]]))
+        elif text.startswith('trailing'):
+            out.append((10 if is_note else 6, anchor, trail))
+        elif 'above the MIC' in text:
+            out.append((8 if is_note else 4, anchor, above))
+        elif 'below the MIC' in text:
+            out.append((9 if is_note else 5, anchor, skips_below))
+    return out
+
+
+def _sheet_issue_cell(drug, value, column_labels):
+    """Well for a worksheet value ('>256' -> top well, '<=0.5' -> bottom well)."""
+    wells = []
+    for col_idx, labels in (column_labels or {}).items():
+        for row_idx, text in enumerate(labels):
+            m = _AB_MIC_RE.match(normalize_mic_value((text or '').strip()))
+            if m and m.group(1).strip() == drug:
+                try:
+                    wells.append((float(m.group(2)), (row_idx, col_idx)))
+                except ValueError:
+                    pass
+    if not wells:
+        return None
+    wells.sort()
+    v = str(value).strip()
+    if v.startswith('>'):
+        return wells[-1][1]
+    if v.startswith('<'):
+        return wells[0][1]
+    try:
+        x = float(v)
+    except ValueError:
+        return None
+    return min(wells, key=lambda w: abs(w[0] - x))[1]
+
+
+def _font(size, bold=True):
+    for name in (("arialbd.ttf", "arial.ttf") if bold else ("arial.ttf",)):
+        try:
+            return ImageFont.truetype(name, size)
+        except Exception:
+            pass
+    return ImageFont.load_default()
+
+
+CORNER_FRACTION = 0.28   # triangle leg as a fraction of the cell side: stays outside the well
+
+
+def _corner(draw, quad, k, rgb, frac=CORNER_FRACTION):
+    """Fill corner k of a grid square quad = [tl, tr, bl, br] with a triangle."""
+    adj = {0: (1, 2), 1: (0, 3), 2: (0, 3), 3: (1, 2)}[k]
+    c = quad[k]
+    tri = [c] + [(c[0] + frac * (quad[a][0] - c[0]), c[1] + frac * (quad[a][1] - c[1])) for a in adj]
+    draw.polygon(tri, fill=rgb, outline=(0, 0, 0))
+
+
+def annotate_qc_issues(img_pil, geometry, qc_results, sheet_issues=None, column_labels=None):
+    """Mark issues on the plate: each issue fills one corner of its MIC well's
+    grid square in the issue's colour (QC_ISSUES). geometry = grid_points(...).
+    sheet_issues: [{'drug', 'value'}] from the worksheet review (replicate 2+
+    dilutions off). Draws in place; returns the set of issue numbers marked."""
+    points = geometry[0]
+
+    def quad(rc):
+        r, c = rc
+        if r + 1 >= len(points) or c + 1 >= len(points[0]):
+            return None
+        return [points[r][c], points[r][c + 1], points[r + 1][c], points[r + 1][c + 1]]
+
+    marks = []      # (number, anchor cell or None for the whole plate)
+    for ab_name in sorted(qc_results or {}):
+        marks += [(n, a) for n, a, _ in qc_issue_marks(ab_name, qc_results[ab_name])]
+    for it in sheet_issues or []:
+        rc = _sheet_issue_cell(it['drug'], it['value'], column_labels)
+        if rc is not None:
+            marks.append((11, rc))
+    draw = ImageDraw.Draw(img_pil)
+    used = {}
+    for number, anchor in marks:
+        rgb = QC_ISSUES[number][1]
+        if anchor is None:          # whole plate: the grid's outer bottom-right corner, larger
+            q = [points[0][0], points[0][-1], points[-1][0], points[-1][-1]]
+            _corner(draw, q, 3, rgb, frac=0.06)
+            continue
+        q = quad(anchor)
+        if q is None:
+            continue
+        i = used.get(anchor, 0)
+        used[anchor] = i + 1
+        _corner(draw, q, _CORNER_ORDER[i % 4], rgb)
+    return {m[0] for m in marks}
+
+
+def draw_issue_legend(img_pil, issues, qc_ran=True):
+    """Append one legend strip under an image (the composite): a coloured corner
+    swatch and the generic description for each issue number in `issues`."""
+    present = sorted(issues or ())
+    fsize = max(22, int(img_pil.width / 90))
+    f = _font(fsize, bold=False)
+    line_h = int(fsize * 1.6)
+    pad = int(fsize * 0.7)
+    ncol = 2 if len(present) > 3 else 1
+    nrow = max(1, -(-len(present) // ncol))
+    strip_h = pad * 2 + line_h * nrow
+    out = Image.new('RGB', (img_pil.width, img_pil.height + strip_h), (0, 0, 0))
+    out.paste(img_pil, (0, 0))
+    d = ImageDraw.Draw(out)
+    y0 = img_pil.height + pad
+    if not present:
+        msg = "Brightness QC: no issues" if qc_ran else "Brightness QC: not run (no MIC calls)"
+        d.text((pad, y0 + (line_h - fsize) / 2), msg, fill=(200, 200, 200), font=f)
+        return out
+    col_w = (img_pil.width - pad) // ncol
+    sw = int(line_h * 0.8)
+    for i, number in enumerate(present):
+        x = pad + (i // nrow) * col_w
+        y = y0 + (i % nrow) * line_h
+        top = y + (line_h - sw) / 2
+        # swatch: a grid square with its bottom-right corner filled, like on the plate
+        box = [(x, top), (x + sw, top), (x, top + sw), (x + sw, top + sw)]
+        d.rectangle([x, top, x + sw, top + sw], outline=(90, 90, 255), width=2)
+        _corner(d, box, 3, QC_ISSUES[number][1], frac=0.6)
+        d.text((x + sw + pad, y + (line_h - fsize) / 2 - 2), QC_ISSUES[number][2],
+               fill=(255, 255, 255), font=f)
+    return out
+
+
 def read_table(path):
     """Load a CSV or Excel (.xlsx/.xls) file and return a pandas DataFrame.
     Lab exports prefix some columns with the lab's initials ('<XYZ>ORGANISM',
@@ -2066,6 +2238,27 @@ def interactive_mic_selection(img_rgb, row_positions, col_positions, row_spacing
     return manual_mic_cells, manual_gt_cells
 
 
+def grid_points(img_pil, row_positions, col_positions, col_spacing, offset_x, offset_y, angle_deg):
+    """Grid geometry as drawn: (points[row_boundary][col_boundary] rotated,
+    row boundaries, column boundaries, row centres, column centres). The offset
+    is constrained so the grid stays inside the plate's non-black area."""
+    cb = get_content_bounds(img_pil)
+    offset_x, offset_y = constrain_grid_offset(
+        row_positions, col_positions, col_spacing, offset_x, offset_y, cb)
+    row_pos = [r + offset_y for r in row_positions]
+    col_pos = [c + offset_x for c in col_positions]
+    half = col_spacing / 2          # square cells: row spacing = column spacing
+    rows_b = [row_pos[0] - half] + [(row_pos[i] + row_pos[i + 1]) / 2
+                                     for i in range(len(row_pos) - 1)] + [row_pos[-1] + half]
+    cols_b = [col_pos[0] - half] + [(col_pos[i] + col_pos[i + 1]) / 2
+                                     for i in range(len(col_pos) - 1)] + [col_pos[-1] + half]
+    gcx = (cols_b[0] + cols_b[-1]) / 2
+    gcy = (rows_b[0] + rows_b[-1]) / 2
+    a = np.radians(angle_deg)
+    points = [[rotate_point(x, y, gcx, gcy, a) for x in cols_b] for y in rows_b]
+    return points, rows_b, cols_b, row_pos, col_pos
+
+
 def draw_grid_and_labels(img_pil, row_positions, col_positions, row_spacing, col_spacing,
                          offset_x, offset_y, input_path, line_color, line_width, expected_cols,
                          mic_cells=None, angle_deg=0.0, gt_cells=None, metadata=None,
@@ -2077,49 +2270,9 @@ def draw_grid_and_labels(img_pil, row_positions, col_positions, row_spacing, col
     """
     draw = ImageDraw.Draw(img_pil)
     height, width = img_pil.height, img_pil.width
-    angle_rad = np.radians(angle_deg)
-
-    # Constrain offset so the full grid stays within the non-black content area
-    cb = get_content_bounds(img_pil)
-    offset_x, offset_y = constrain_grid_offset(
-        row_positions, col_positions, col_spacing, offset_x, offset_y, cb)
-
-    # Apply offset to positions
-    row_pos = [r + offset_y for r in row_positions]
-    col_pos = [c + offset_x for c in col_positions]
-
-    # Enforce square cells: row spacing must equal column spacing
-    row_spacing = col_spacing
-
-    # Grid boundaries (unrotated)
-    half_row = col_spacing / 2
-    half_col = col_spacing / 2
-
-
-    grid_row_boundaries = [row_pos[0] - half_row]
-    for i in range(len(row_pos) - 1):
-        grid_row_boundaries.append((row_pos[i] + row_pos[i + 1]) / 2)
-    grid_row_boundaries.append(row_pos[-1] + half_row)
-
-    grid_col_boundaries = [col_pos[0] - half_col]
-    for i in range(len(col_pos) - 1):
-        grid_col_boundaries.append((col_pos[i] + col_pos[i + 1]) / 2)
-    grid_col_boundaries.append(col_pos[-1] + half_col)
-
-    # Rotation center
-    grid_cx = (grid_col_boundaries[0] + grid_col_boundaries[-1]) / 2
-    grid_cy = (grid_row_boundaries[0] + grid_row_boundaries[-1]) / 2
-
-    def rot(x, y):
-        return rotate_point(x, y, grid_cx, grid_cy, angle_rad)
-
-    # Build 2D array of rotated intersection points: points[row_boundary][col_boundary]
-    points = []
-    for ry in grid_row_boundaries:
-        row_pts = []
-        for cx_val in grid_col_boundaries:
-            row_pts.append(rot(cx_val, ry))
-        points.append(row_pts)
+    row_spacing = col_spacing       # square cells
+    points, grid_row_boundaries, grid_col_boundaries, row_pos, col_pos = grid_points(
+        img_pil, row_positions, col_positions, col_spacing, offset_x, offset_y, angle_deg)
 
     # Draw horizontal grid lines
     for i in range(len(grid_row_boundaries)):
@@ -4286,10 +4439,15 @@ def load_mic_data(csv_path, input_path):
 
 def render_final(input_path, output_path, grid_data, offset_x, offset_y, angle_deg,
                  line_color=(0, 0, 255), line_width=2, csv_path=None, was_flipped=False,
-                 manual_mic_cells=None, manual_gt_cells=None, override_metadata=None):
+                 manual_mic_cells=None, manual_gt_cells=None, override_metadata=None,
+                 qc_results=None, sheet_issues=None, issues_out=None):
     """
     Render the final gridded image given computed grid data and user adjustments.
     Returns (img_pil, csv_metadata) — img_pil is also saved to output_path.
+    qc_results (from analyze_mic_brightness_qc, may be {}) adds the issue corner
+    markers; None leaves the plate unannotated. sheet_issues: [{'drug', 'value'}]
+    worksheet items to mark (see annotate_qc_issues). issues_out: a set that
+    receives the issue numbers marked, for the composite's legend.
     """
     row_positions = grid_data['row_positions']
     col_positions = grid_data['col_positions']
@@ -4307,7 +4465,7 @@ def render_final(input_path, output_path, grid_data, offset_x, offset_y, angle_d
     if was_flipped:
         img_pil = img_pil.transpose(Image.FLIP_LEFT_RIGHT)
 
-    mic_cells, gt_cells, _, csv_metadata = load_mic_data(csv_path, input_path)
+    mic_cells, gt_cells, column_labels, csv_metadata = load_mic_data(csv_path, input_path)
     if override_metadata is not None:
         csv_metadata = override_metadata
 
@@ -4339,6 +4497,17 @@ def render_final(input_path, output_path, grid_data, offset_x, offset_y, angle_d
         bar_height = text_height + 16
         header_draw.rectangle([0, 0, img_pil.width, bar_height], fill=(0, 0, 0))
         header_draw.text((10, 8), header_text, fill=(255, 255, 255), font=header_font)
+
+    if qc_results is not None or sheet_issues:
+        try:
+            geometry = grid_points(img_pil, row_positions, col_positions, col_spacing,
+                                   offset_x, offset_y, angle_deg)
+            found = annotate_qc_issues(img_pil, geometry, qc_results or {}, sheet_issues,
+                                       column_labels)
+            if issues_out is not None:
+                issues_out.update(found)
+        except Exception as e:
+            print(f"  ! Could not draw QC issue markers: {e}")
 
     img_pil.save(output_path)
     print(f"\nSmart grid added successfully! Output saved to: {output_path}")

@@ -1,3 +1,4 @@
+import csv
 import os
 import re
 import shutil
@@ -16,7 +17,7 @@ from add_smart_grid import (compute_grid, render_final, rotate_point,
                              load_mic_data, compute_highest_mic_cells,
                              draw_grid_and_labels, snap_grid_to_circles,
                              reformat_mic_csv, analyze_mic_brightness_qc,
-                             mic_call_text)
+                             mic_call_text, draw_issue_legend)
 import worksheet_reader
 import worksheet_review
 
@@ -409,16 +410,21 @@ class GridAdjustWindow(tk.Toplevel):
             x2, y2 = rot(cx_val + ox, row_ys[-1] + oy)
             self.canvas.create_line(x1, y1, x2, y2, fill="red", width=1, tags="grid")
 
-        # Draw brightness sample radius at each cell center
-        sample_r_display = max(2, int(self.col_spacing / 2 * 0.5 * s))
+        # Brightness sampling box at each well centre: the exact square the QC
+        # averages (mean and 99th percentile; compute_well_stats_grid), axis-aligned.
+        half_px = int(int(self.col_spacing / 2) * 0.5)
         for row_y in self.row_positions:
             for col_x in self.col_positions:
                 sx, sy = rot(col_x + ox, row_y + oy)
-                self.canvas.create_oval(
-                    sx - sample_r_display, sy - sample_r_display,
-                    sx + sample_r_display, sy + sample_r_display,
-                    outline="yellow", width=1, tags="grid"
+                self.canvas.create_rectangle(
+                    sx - half_px * s, sy - half_px * s, sx + half_px * s, sy + half_px * s,
+                    outline="yellow", width=2, tags="grid"
                 )
+        self.canvas.create_text(
+            8, self.disp_h - 8, anchor="sw", fill="yellow", font=("Arial", 10, "bold"),
+            text=f"Yellow squares: brightness sampling area ({2 * half_px}x{2 * half_px} px, "
+                 f"mean + 99th percentile vs GC/NC). Keep each square inside its well.",
+            tags="grid")
 
         # Draw calibration well ROI (lime dashed rectangle)
         if self.well_roi:
@@ -450,14 +456,14 @@ class GridAdjustWindow(tk.Toplevel):
                                     text=f"auto-tilt {self._auto_angle:+.4f}\u00b0",
                                     fill="cyan", font=("Consolas", 9), tags="grid")
 
-        sample_r_px = int(self.col_spacing * 0.15)
+        sample_px = 2 * int(int(self.col_spacing / 2) * 0.5)
         tilt_str = (f"auto-tilt={self._auto_angle:+.4f}\u00b0"
                     if self.tilt_info else "no tilt detected")
         self.status_var.set(
             f"  x={ox:+.0f}  y={oy:+.0f}  rot={self.angle:+.1f}\u00b0  {tilt_str}  |  "
             f"rows={len(self.row_positions)}  cols={len(self.col_positions)}  "
             f"row h={self.row_spacing:.0f}  col w={self.col_spacing:.0f}  "
-            f"sample r={sample_r_px}px  |  "
+            f"sample box={sample_px}px  |  "
             f"Arrows: move (Shift=10px)   ,/.: rotate   [/]: col w   {{/}}: row h   "
             f"=/- col   +/_ row"
         )
@@ -654,20 +660,19 @@ class MICSelectionWindow(tk.Toplevel):
         pts = self.pts
         s = self.scale
 
-        # Brightness sampling locations (where growth/no-growth is measured
-        # for the QC check) — small yellow dots at each well's true center.
-        # These only line up with the actual wells if the grid alignment
-        # from the previous step was accurate.
+        # Brightness sampling area (where growth/no-growth is measured for the
+        # QC check): the exact square compute_well_stats_grid averages, at each
+        # well's centre. Lines up with the wells only if the previous step's
+        # grid alignment was accurate.
         angle_rad = np.radians(self.angle_deg)
-        sample_r_display = max(2, int(self.col_spacing / 2 * 0.5 * s))
+        half_px = int(int(self.col_spacing / 2) * 0.5) * s
         for ry in self.row_positions:
             for cx_val in self.col_positions:
                 sx, sy = rotate_point(cx_val + self.offset_x, ry + self.offset_y,
                                       self.grid_cx, self.grid_cy, angle_rad)
                 sx *= s; sy *= s
-                self.canvas.create_oval(
-                    sx - sample_r_display, sy - sample_r_display,
-                    sx + sample_r_display, sy + sample_r_display,
+                self.canvas.create_rectangle(
+                    sx - half_px, sy - half_px, sx + half_px, sy + half_px,
                     outline="yellow", width=1, tags="overlay")
 
         def cell_center_r(ri, ci):
@@ -712,6 +717,7 @@ class MICSelectionWindow(tk.Toplevel):
         self.status_var.set(
             f"  {n} manual call{'s' if n != 1 else ''}  |  "
             "Click: MIC circle  |  Shift+click: GT line  |  Right-click: remove  |  Enter: confirm"
+            "  |  Yellow squares: brightness sampling area"
         )
 
     def _on_left_click(self, event):
@@ -778,7 +784,10 @@ class SmartGridApp:
         self.rendered_paths = []
         self.csv_metadata_list = []
         self.qc_results_list = []
+        self.issue_set = set()          # issue numbers marked on this composite's plates
         self.output_path = None
+        # (run, position) -> [{'drug', 'value'}] worksheet items marked on the plate
+        self.sheet_issues = {}
 
         # ---- Folder/batch state ----
         self.folder_mode = False
@@ -843,8 +852,12 @@ class SmartGridApp:
         self.csv_lf = tk.LabelFrame(self.root, text="CSV/Excel File(s) (optional)", padx=10, pady=5)
         self.csv_lf.pack(fill="x", padx=15, pady=5)
 
-        self.csv_label = tk.Label(self.csv_lf, text="No CSV/Excel file selected", anchor="w", fg="#888")
+        self.csv_label = tk.Label(self.csv_lf, text="Drag & drop CSV/Excel file(s) here  or  click Browse",
+                                  anchor="w", fg="#888")
         self.csv_label.pack(side="left", fill="x", expand=True)
+        for w in (self.csv_lf, self.csv_label):
+            w.drop_target_register(DND_FILES)
+            w.dnd_bind("<<Drop>>", self._on_csv_drop)
 
         csv_btns = tk.Frame(self.csv_lf)
         csv_btns.pack(side="right")
@@ -968,6 +981,18 @@ class SmartGridApp:
             messagebox.showwarning("Too many files", "Please drop at most 4 images.")
             return
         self._set_images(other_files)
+        if csv_files:               # images dropped together with their MIC CSV
+            self._set_csv_paths(csv_files)
+
+    def _on_csv_drop(self, event):
+        entries = [m.group(1) or m.group(2)
+                   for m in re.finditer(r'\{([^}]+)\}|(\S+)', event.data.strip())]
+        files = [e for e in entries if os.path.isfile(e)
+                 and os.path.splitext(e)[1].lower() in self.CSV_EXTS]
+        if files:
+            self._set_csv_paths(files)
+        else:
+            messagebox.showwarning("Invalid drop", "Please drop CSV or Excel file(s) here.")
 
     def _browse_image(self):
         paths = filedialog.askopenfilenames(
@@ -1083,7 +1108,7 @@ class SmartGridApp:
         # single-image mode reads MICs from a CSV/Excel file only (not a worksheet PDF)
         self.csv_path = next((p for p in self.csv_paths if not p.lower().endswith('.pdf')), None)
         if not self.csv_paths:
-            self.csv_label.config(text="No CSV/Excel file selected", fg="#888")
+            self.csv_label.config(text="Drag & drop CSV/Excel file(s) here  or  click Browse", fg="#888")
         elif len(self.csv_paths) == 1:
             self.csv_label.config(text=os.path.basename(self.csv_paths[0]), fg="#000")
         else:
@@ -1178,7 +1203,7 @@ class SmartGridApp:
             text="Drag & drop purity plate folder here  or  click Browse",
             fg="#555", bg="#e8e8e8")
 
-    def _find_purity_images(self, specid, purity_folder=None, isolate=None):
+    def _find_purity_images(self, specid, purity_folder=None, isolate=None, pp_only=False):
         """Search purity_folder for all images whose filename contains the SPECID.
 
         `purity_folder` defaults to the manually-selected self.purity_folder;
@@ -1191,15 +1216,24 @@ class SmartGridApp:
         `isolate` (the isolate number from the BMD image name) also matches photos
         named "Run010 Isolate 114 - PP.JPG"; de-identified folders have no SPECID
         in the photo names.
+        `pp_only`: accept only purity-named files ('- PP'), for a folder that also
+        holds the plate photos.
         Returns a list of matching file paths (may be empty).
         """
         purity_folder = purity_folder if purity_folder is not None else self.purity_folder
         if not purity_folder:
             return []
+
+        def is_image(f):
+            # never a plate photo ('Run126 Pos012 ... Isolate 3114.jpg'), which can sit
+            # in the same folder and carries the same isolate number
+            return (os.path.splitext(f)[1].lower() in IMAGE_EXTS
+                    and not re.search(r'Run\s*\d+\W*Pos\s*\d+', f, re.IGNORECASE)
+                    and (not pp_only or _PP_NAME_RE.search(os.path.splitext(f)[0])))
         if isolate is not None and str(isolate).strip():
             pat = re.compile(rf'isolate\s*0*{re.escape(str(isolate).strip())}(?!\d)', re.IGNORECASE)
             by_iso = sorted(os.path.join(purity_folder, f) for f in os.listdir(purity_folder)
-                            if os.path.splitext(f)[1].lower() in IMAGE_EXTS and pat.search(f))
+                            if is_image(f) and pat.search(f))
             if by_iso or not specid:
                 return by_iso
         if not specid:
@@ -1215,8 +1249,7 @@ class SmartGridApp:
         if hyphenated.lower() not in candidates:
             candidates.append(hyphenated.lower())
         image_files = [(f, os.path.join(purity_folder, f))
-                       for f in os.listdir(purity_folder)
-                       if os.path.splitext(f)[1].lower() in IMAGE_EXTS]
+                       for f in os.listdir(purity_folder) if is_image(f)]
         matches = []
         seen = set()
         for candidate in candidates:
@@ -1249,6 +1282,7 @@ class SmartGridApp:
         self.rendered_paths = []
         self.csv_metadata_list = []
         self.qc_results_list = []
+        self.issue_set = set()
         self._show_flip_preview()
 
     def _show_flip_preview(self):
@@ -1382,20 +1416,12 @@ class SmartGridApp:
 
         def work():
             try:
-                _, csv_metadata = render_final(
-                    self.image_paths[idx], out_path, self.grid_data_list[idx],
-                    offset_x, offset_y, angle_deg,
-                    csv_path=self.csv_path, was_flipped=was_flipped,
-                    manual_mic_cells=manual_mic_cells,
-                    manual_gt_cells=manual_gt_cells)
-                self.rendered_paths.append(out_path)
-                self.csv_metadata_list.append(csv_metadata or {})
-
                 # Brightness-based QC: does each antibiotic's called MIC well
                 # actually look like "no growth" relative to GC/NC, and does
                 # the growth pattern across its concentration series look
                 # right? Uses the manually-confirmed MIC calls when present,
-                # since those are what actually got rendered.
+                # since those are what actually got rendered. Run first so the
+                # issues can be marked on the rendered plate.
                 qc_results = {}
                 try:
                     mic_cells, gt_cells, column_labels, _ = load_mic_data(
@@ -1411,6 +1437,15 @@ class SmartGridApp:
                             gt_cells=effective_gt_cells, panel_name=name)
                 except Exception as e:
                     print(f"Brightness QC error for {name}: {e}")
+                _, csv_metadata = render_final(
+                    self.image_paths[idx], out_path, self.grid_data_list[idx],
+                    offset_x, offset_y, angle_deg,
+                    csv_path=self.csv_path, was_flipped=was_flipped,
+                    manual_mic_cells=manual_mic_cells,
+                    manual_gt_cells=manual_gt_cells,
+                    qc_results=qc_results, issues_out=self.issue_set)
+                self.rendered_paths.append(out_path)
+                self.csv_metadata_list.append(csv_metadata or {})
                 self.qc_results_list.append(qc_results)
                 for ab_name in sorted(qc_results):
                     r = qc_results[ab_name]
@@ -1447,8 +1482,11 @@ class SmartGridApp:
             self._on_error(f"Output file(s) not found: {missing[0]}")
             return None
         paths_for_composite = list(self.rendered_paths)
-        # Add purity plate image(s) as quadrant slot(s) if folder is set and SPECID matches
-        if self.purity_folder and self.csv_metadata_list:
+        # Add purity plate image(s) as quadrant slot(s) if SPECID matches. Without a
+        # purity folder dropped, look next to the plate images (purity-named files only).
+        folder = self.purity_folder or os.path.dirname(self.image_paths[0])
+        pp_only = not self.purity_folder
+        if folder and self.csv_metadata_list:
             meta = self.csv_metadata_list[0]
             if 'SPECID_LIST' in meta:
                 seen = set()
@@ -1463,13 +1501,16 @@ class SmartGridApp:
             seen_path = set()
             iso_m = re.search(r'Isolate\s+(\d+)', os.path.basename(self.image_paths[0]), re.IGNORECASE)
             for sid in (unique_specids or ['']):
-                for p in self._find_purity_images(sid, isolate=iso_m.group(1) if iso_m else None):
+                for p in self._find_purity_images(sid, folder, isolate=iso_m.group(1) if iso_m else None,
+                                                  pp_only=pp_only):
                     if p not in seen_path:
                         purity_paths.append(p)
                         seen_path.add(p)
             if purity_paths:
                 paths_for_composite = self.rendered_paths[:3] + purity_paths
         composite = make_composite(paths_for_composite)
+        composite = draw_issue_legend(composite, self.issue_set,
+                                      qc_ran=any(self.qc_results_list))
         base, ext = os.path.splitext(os.path.basename(self.image_paths[0]))
         tag = "_composite" if len(self.rendered_paths) > 1 else "_gridded"
         out = os.path.join(tempfile.gettempdir(), f"{base}{tag}{ext}")
@@ -1730,12 +1771,32 @@ class SmartGridApp:
         if n_q:
             log(f"  {n_q} item(s) need a look: Run{run_num:03d} - Worksheet Review.csv")
         tag = f"Run{run_num:03d}"
+        self._load_sheet_issues(run_num, os.path.join(out_dir, f"{tag} - Worksheet Review.csv"))
         self.ws_summaries.append({
             'run': run_num, 'out_dir': out_dir, 'questions': n_q,
             'review_csv': os.path.join(out_dir, f"{tag} - Worksheet Review.csv"),
             'colony_csv': os.path.join(out_dir, f"{tag} - Colony Counts.csv"),
             'mic_csvs': paths})
         return paths
+
+    def _load_sheet_issues(self, run_num, review_csv):
+        """Worksheet review items worth showing on the plate: a replicate whose
+        value is 2+ dilutions off the others (a testing or data-capture problem)."""
+        if not os.path.isfile(review_csv):
+            return
+        try:
+            with open(review_csv, newline='', encoding='utf-8') as fh:
+                for row in csv.DictReader(fh):
+                    if not (row.get('issue') or '').startswith('replicate differs'):
+                        continue
+                    try:
+                        pos = int(row.get('position') or '')
+                    except ValueError:
+                        continue
+                    self.sheet_issues.setdefault((run_num, pos), []).append(
+                        {'drug': row.get('item', ''), 'value': row.get('ocr_text', '')})
+        except (OSError, csv.Error):
+            pass
 
     def _on_main(self, fn):
         """Run fn on the Tk main thread (dialogs) from a worker thread; wait and
@@ -2132,6 +2193,7 @@ class SmartGridApp:
         rendered = []
         group_metadata = None   # csv_metadata from first successful valid render
         image_qc = []   # one entry per replicate image: its position + per-antibiotic QC
+        group_issues = set()    # issue numbers marked on this group's plates (legend)
         for item in group['images']:
             img_path = item['path']
             name = os.path.basename(img_path)
@@ -2194,8 +2256,11 @@ class SmartGridApp:
                 # Render with snapped offset; capture metadata for overlay-only header use
                 base, ext = os.path.splitext(name)
                 tmp = os.path.join(tempfile.gettempdir(), f"batch_{base}{ext}")
+                sheet_issues = self.sheet_issues.get((item['meta']['run'], item['meta']['pos']), [])
                 _, meta_result = render_final(img_path, tmp, data, snap_ox, snap_oy, tilt_angle,
-                                              csv_path=self._current_csv_path, was_flipped=should_flip)
+                                              csv_path=self._current_csv_path, was_flipped=should_flip,
+                                              qc_results=qc, sheet_issues=sheet_issues,
+                                              issues_out=group_issues)
                 if meta_result and group_metadata is None:
                     group_metadata = meta_result
                 rendered.append(tmp)
@@ -2302,6 +2367,8 @@ class SmartGridApp:
                         for pp in purity_paths:
                             log(f"    + Purity image: {os.path.basename(pp)}")
                 composite = make_composite(paths_for_composite)
+                composite = draw_issue_legend(composite, group_issues,
+                                              qc_ran=any(iq['qc'] for iq in image_qc))
                 # Build output filename with all unique SPECIDs
                 fname = build_output_fname(
                     unique_specids[0],
