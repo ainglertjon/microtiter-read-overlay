@@ -20,6 +20,32 @@ This tool does the repetitive part and keeps a person in charge of the doubtful 
 5. **Draws the well grid on each plate photo**, marks the MIC calls and breakpoints, and scores every well's brightness against the growth and negative controls. Calls that don't fit the plate are flagged: a clear well below the MIC, trailing growth, skipped wells, or an MIC well that looks like growth.
 6. **Builds one composite per isolate:** the replicate overlays plus its purity plate photo, with a `QC_Summary.csv` of every check and a gallery that shows the flagged composites first.
 
+## Reading the overlay flags
+
+When a call has an issue, the bottom-right corner of its MIC well's grid square is filled in. Nothing is drawn over the well itself. The colour says which issue it is. If one well has more than one issue, the next issue fills the bottom-left corner, then the top-right. On a `>` call the marker goes on the top well of the range.
+
+A legend at the bottom of each composite lists only the issue types found on that isolate's plates. If there are none, it says "Brightness QC: no issues", or "not run" when the controls couldn't be scored.
+
+| # | Corner colour | Kind | Meaning |
+|---|---|---|---|
+| 1 | Red `#E6194B` | Flag | MIC well looks like growth |
+| 2 | Orange `#F58230` | Flag | Well below the MIC looks clear: the call may be too high |
+| 3 | Yellow `#FFE119` | Flag | Top well looks clear on a `>` call: the call may be too high |
+| 4 | Magenta `#F032E6` | Flag | 2+ wells above the MIC show growth (skips) |
+| 5 | Purple `#911EB4` | Flag | 2+ skipped (clear) wells below the MIC |
+| 6 | Cyan `#46F0F0` | Flag | Trailing: 2+ weak-growth wells directly below the MIC |
+| 7 | White `#FFFFFF` | Flag | Growth and negative controls don't fit: check the plate orientation. This one is a small corner on the outside of the whole grid, not on a well. |
+| 8 | Pink `#FABED4` | Note | 1 well above the MIC shows growth (1 skip allowed) |
+| 9 | Lavender `#C8AAFF` | Note | 1 skipped well below the MIC (1 skip allowed) |
+| 10 | Teal `#009696` | Note | Trailing below the MIC, expected for this drug |
+| 11 | Brown `#AA6E28` | Worksheet | This replicate differs from the others by 2+ dilutions, so its value was held back |
+
+- **Flags (1–7)** mean a person should look at the plate before the call is used.
+- **Notes (8–10)** are within what the method allows. They are shown so a reviewer knows the plate wasn't perfectly clean.
+- **Worksheet (11)** comes from the worksheet reader, not the plate image. It points to a testing or data-capture problem.
+
+In the grid-alignment and MIC-selection windows, the small yellow squares on the wells are the areas whose brightness is scored.
+
 ## Results on the demo run
 
 These figures are from the full simulated run that the demo sample comes from: 113 plate photos and 78 worksheet pages.
