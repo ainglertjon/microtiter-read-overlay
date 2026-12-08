@@ -381,7 +381,7 @@ def order_pdfs(paths):
 
 
 def find_worksheet_pdfs(root, run_number):
-    """PDFs for one run under the 'Raw images' root (folders named 'CTA Run #N').
+    """PDFs for one run under the 'Raw images' root (folders named 'Run #N').
     Copies of another run's file (e.g. a 'Run 73 ...' PDF inside the Run 74
     folder) are skipped."""
     out = []
