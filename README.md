@@ -46,7 +46,7 @@ pip install -r requirements.txt
 python smart_grid_gui.py
 ```
 
-In the window, drop `demo/CTA Run 10` onto the top box and tick **Read MICs from the worksheet PDFs**. Then press **Run Smart Grid**.
+In the window, drop `demo/Run 10` onto the top box and tick **Read MICs from the worksheet PDFs**. Then press **Run Smart Grid**.
 
 Claude is optional. To use it, set an API key before starting:
 
@@ -65,17 +65,17 @@ Without a key, held cells go to the review window or the review CSV, and the col
 **Worksheets only, from the command line:**
 
 ```bash
-python worksheet_reader.py 10 "demo/CTA Run 10/Run 10 combined.pdf" --images "demo/CTA Run 10" --out-dir out --no-api
+python worksheet_reader.py 10 "demo/Run 10/Run 10 combined.pdf" --images "demo/Run 10" --out-dir out --no-api
 ```
 
 ## Demo data
 
-`demo/CTA Run 10/` is a small sample of one run:
+`demo/Run 10/` is a small sample of one run:
 - the run log (5 pages, with the handwritten colony counts);
 - worksheets for 2 QC strains and 3 isolates (one Approved, two marked Repeat);
 - their plate photos and purity plate photos.
 
-The results are simulated, and the files have been de-identified: study, lab, sponsor and staff names were removed from the scans and replaced with neutral labels (`DEMO-01`, "Lab Tech", "Sponsor").
+Everything in the demo is simulated. I prepared the samples, plates, photos and worksheets myself for this project; no real study, patient, lab or sponsor records are included. Labels such as `DEMO-01`, "Lab Tech" and "Sponsor" are placeholders, and `ACB` is the organism code for the *Acinetobacter baumannii-calcoaceticus* complex.
 
 ## Files
 
@@ -86,7 +86,7 @@ worksheet_reader.py       worksheet PDFs -> MIC CSV (OCR, legal-value checks, he
 worksheet_review.py       held-cell dialog and review window
 calibrate_grid_bounds.py  measures where the wells sit on a set of plate photos
 grid_calibration.json     the measurements used for grid placement
-demo/                     de-identified sample run
+demo/                     simulated sample run
 ```
 
 ## Limitations
