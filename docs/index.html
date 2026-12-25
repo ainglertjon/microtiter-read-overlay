@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>microtiter-read-overlay demo</title>
+<meta name="description" content="Click through a saved sample run: held worksheet cells, plate overlays and the MIC calls that need a second look.">
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f8;--card:#fff;--ink:#17212b;--mute:#566473;--line:#d5dbe1;--accent:#1d5fbf;--ok:#1e7a45;--flag:#b3420c}
+@media(prefers-color-scheme:dark){:root{--bg:#11161b;--card:#1a2128;--ink:#e6ebf0;--mute:#9dabb8;--line:#323d48;--accent:#7db0ff;--ok:#6fcf97;--flag:#ff9d66}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main,header,footer{max-width:1180px;margin:0 auto;padding:0 20px}
+header{padding-top:36px}
+h1{font-size:1.9rem;line-height:1.2;margin:0 0 8px}h2{font-size:1.3rem;margin:44px 0 6px}p{margin:0 0 14px;max-width:72ch}
+a{color:var(--accent)}.mute{color:var(--mute)}
+.note{border:1px solid var(--line);border-radius:6px;padding:10px 14px;background:var(--card);max-width:none}
+button,input{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 14px;cursor:pointer;min-height:40px}
+button:disabled{opacity:.45;cursor:default}button:hover:not(:disabled){border-color:var(--accent)}button.main{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.scan{overflow-x:auto;background:#fff;border:1px solid var(--line);margin:10px 0}.scan img{display:block;width:100%;min-width:560px;height:auto}
+#val{width:7em;padding:7px 10px;min-height:40px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+#msg{min-height:1.6em;margin:10px 0 0;font-weight:600}.good{color:var(--ok)}.bad{color:var(--flag)}
+.tabs button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:600}
+.plate{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px;margin-top:12px}
+.view{position:relative;line-height:0;background:#000;border-radius:6px;overflow:hidden}
+.view img{width:100%;height:auto;display:block}.view .photo{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+.view svg{position:absolute;inset:0;width:100%;height:100%}.view polygon{fill:transparent;cursor:pointer}
+.view polygon.on{stroke:#fff;stroke-width:4}.view polygon.mic{stroke:#3dff5a;stroke-width:6}
+.bar{position:absolute;top:0;bottom:0;left:var(--x);width:2px;background:#fff;pointer-events:none}
+.slide{display:flex;gap:10px;align-items:center;margin-top:8px}.slide input{flex:1;min-height:32px;accent-color:var(--accent)}
+.calls{display:flex;flex-direction:column;gap:6px}.calls button{display:flex;justify-content:space-between;gap:8px;text-align:left;width:100%}
+.calls button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.tag{white-space:nowrap}.sw{display:inline-block;width:13px;height:13px;margin-right:6px;vertical-align:-1px;border:1px solid #0006}
+#detail{margin-top:12px}.wells{display:flex;gap:4px;align-items:flex-end;overflow-x:auto;padding:4px 0}
+.well{flex:1 0 46px;text-align:center;font-size:.8rem}.well div{height:90px;display:flex;align-items:flex-end;border-bottom:1px solid var(--mute)}
+.well i{display:block;width:70%;margin:0 auto;background:var(--mute);min-height:2px}.well.mic{font-weight:700}.well.mic span{color:var(--ok)}.well.behind i{background:var(--flag)}
+.well em{display:block;font-style:normal;font-weight:400;color:var(--mute)}
+.key{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:4px 20px;padding:0;list-style:none}
+.comp img{width:100%;height:auto;display:block;border-radius:6px}
+footer{padding-top:30px;padding-bottom:50px}
+@media(max-width:860px){.plate{grid-template-columns:minmax(0,1fr)}h1{font-size:1.55rem}}
+</style>
+</head>
+<body>
+<header>
+<h1>Which MIC calls need a second look?</h1>
+<p>microtiter-read-overlay reads broth microdilution worksheets and 96-well plate photos, and picks out the results a person should check. Try it on part of a sample run.</p>
+<p class="note">This page replays saved output from the desktop app. It doesn't read new files, and nothing you type leaves your browser. All samples are simulated; there is no patient or study data. <a href="https://github.com/ainglertjon/microtiter-read-overlay">Get the app and code on GitHub</a>.</p>
+</header>
+<main>
+<h2>1. Settle the cells it wouldn't guess</h2>
+<p>The worksheets are scans. When the text reader isn't sure of a cell, it holds the cell back and shows you the scan. Here are 5 of the 12 cells held in this run. Type what the outlined box says.</p>
+<div class="card" id="review">
+ <div class="row"><strong id="count"></strong><span class="mute" id="where"></span></div>
+ <div class="scan" tabindex="0" role="group" aria-label="Worksheet scan"><img id="scan" alt=""></div>
+ <p id="why"></p>
+ <form class="row" id="form"><label for="val">Result</label><input id="val" autocomplete="off" spellcheck="false"><button class="main">Accept</button></form>
+ <div class="row" id="status"><button type="button">Approved</button><button type="button">Repeat</button><button type="button">Do Not Transfer</button></div>
+ <p class="mute" id="legal" style="margin:10px 0 0"></p>
+ <p id="msg" role="status"></p>
+ <div class="row" style="margin-top:8px"><button type="button" id="back">Back</button><button type="button" id="next">Next cell</button></div>
+</div>
+
+<h2>2. Check the calls against the plate</h2>
+<p>The app finds the wells, draws each recorded MIC as a green ring, and checks that growth stops where the worksheet says it does. A coloured corner marks a call that doesn't fit. Drag the slider to compare with the photo, or pick a drug to see why.</p>
+<div class="row tabs" id="tabs"></div>
+<div class="plate">
+ <div>
+  <div class="view" id="view" style="--x:0%"><img id="over" alt=""><img id="photo" class="photo" alt=""><svg id="svg" aria-hidden="true"></svg><div class="bar"></div></div>
+  <div class="slide"><span>Overlay</span><input type="range" id="range" min="0" max="100" value="0" aria-label="Reveal the original photo"><span>Photo</span></div>
+ </div>
+ <div class="calls" id="calls"></div>
+</div>
+<div class="card" id="detail" aria-live="polite"></div>
+<p style="margin-top:14px"><strong>Reading the overlay.</strong> Red and yellow dashed lines are breakpoints. On the QC strain, dashed lines mark the expected QC range. Greyed wells aren't used in these checks.</p>
+<details><summary>All 11 marker colours</summary><ul class="key" id="key"></ul></details>
+
+<h2>3. One picture per isolate</h2>
+<p>The app joins an isolate's replicate plates and its purity plate photo into one image, with a legend of the issues found. This is isolate 119.</p>
+<a class="comp" href="demo/composite-119.jpg"><img src="demo/composite-119.jpg" loading="lazy" width="2200" height="1485" alt="Three plate overlays and a purity plate photo for isolate 119, with a two-item legend"></a>
+
+<h2>What happened in this sample run</h2>
+<p>The local reader kept 23 results and held 12 cells. Eleven were then settled by reading the scan, as in step 1. Of the 28 MIC calls checked against plates, 6 were flagged for a person to look at. Isolates 144 and 680 were marked Repeat on their worksheets, so their results weren't used.</p>
+<p>A flag means "look again", not "wrong". Reading the handwritten colony counts needs Claude, so that step isn't shown here.</p>
+</main>
+<footer class="mute">Not for clinical use. <a href="https://github.com/ainglertjon/microtiter-read-overlay">Source, install steps and limitations</a></footer>
+<script src="demo/data.js"></script>
+<script>
+const $=id=>document.getElementById(id),el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const ISSUES={1:['#E6194B','MIC well looks like growth'],2:['#F58230','Well below the MIC looks clear: the call may be too high'],3:['#FFE119',"Top well looks clear on a '>' call: the call may be too high"],4:['#F032E6','2+ wells above the MIC show growth (skips)'],5:['#911EB4','2+ skipped (clear) wells below the MIC'],6:['#46F0F0','Trailing: 2+ weak-growth wells directly below the MIC'],7:['#FFFFFF',"Growth and negative controls don't fit: check the plate orientation"],8:['#FABED4','Note: 1 well above the MIC shows growth (allowed)'],9:['#C8AAFF','Note: 1 skipped well below the MIC (allowed)'],10:['#009696','Note: trailing, expected for this drug'],11:['#AA6E28','Worksheet: this replicate differs from the others by 2+ dilutions']};
+const sw=n=>{const s=el('span','sw');s.style.background=ISSUES[n][0];return s};
+for(const n in ISSUES){const li=el('li');li.append(sw(n),ISSUES[n][1]);$('key').append(li)}
+
+// ---- held cells
+const C=DEMO.cells,given=C.map(()=>null);let ci=0;
+const norm=s=>s.replace(/\s+/g,'').replace('≤','<=').replace(/^<(?!=)/,'<=').replace(/^(<=|>)?\./,'$10.');
+function why(c){
+  if(c.kind==='status')return"Held because the reader couldn't tell which status box is ticked.";
+  if(c.why.includes('top of the range'))return`Held because ${c.read} is the top of the range, so a missed “>” would change the result.`;
+  return c.read?`Held because the text reader saw “${c.read}”, which isn't a possible result for this drug.`:"Held because the text reader found no usable result in this cell."}
+function verdict(c,v){const ok=v===c.answer;$('msg').className=ok?'good':'bad';$('msg').textContent=ok?`${v} matches the sheet.`+(ci===C.length-1?' That was the last cell. Next, the plates.':''):`${v} is a possible answer, but it isn't what the sheet shows. Look again.`}
+function cell(){const c=C[ci],st=c.kind==='status';$('count').textContent=`Held cell ${ci+1} of ${C.length}`;
+  $('where').textContent=`${c.sheet}, position ${c.pos}, ${st?'status':c.drug.replace('_','-')}`;
+  $('scan').src='demo/'+c.img;$('scan').width=c.size[0];$('scan').height=c.size[1];$('scan').alt=`Scan of the worksheet row, with the ${st?'status':'result'} box outlined in red`;
+  $('scan').parentNode.scrollLeft=1e4;$('why').textContent=why(c);$('form').hidden=st;$('form').style.display=st?'none':'';$('status').style.display=st?'':'none';
+  $('val').value=given[ci]??c.guess;$('legal').textContent=st?'':'Possible results: '+c.legal.join(', ');
+  $('msg').textContent='';if(given[ci])verdict(c,given[ci]);$('back').disabled=!ci;$('next').disabled=ci===C.length-1}
+$('form').onsubmit=e=>{e.preventDefault();const c=C[ci],v=norm($('val').value);if(!c.legal.includes(v)){$('msg').className='bad';$('msg').textContent=v?`“${$('val').value}” isn't a possible result for this drug, so the app won't accept it.`:'Type the result shown in the red box.';return}
+  given[ci]=v;$('val').value=v;verdict(c,v)};
+for(const b of $('status').children)b.onclick=()=>{given[ci]=b.textContent;verdict(C[ci],b.textContent)};
+$('back').onclick=()=>{ci--;cell()};$('next').onclick=()=>{ci++;cell()};
+
+// ---- plates
+const P=DEMO.plates;let pi=1,di=0;
+const place=(r,c)=>'ABCDEFGH'[r]+(c+1);
+function plate(){const p=P[pi],f='demo/pos'+String(p.pos).padStart(3,'0');
+  [...$('tabs').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===pi));
+  for(const [id,t] of[['over','overlay'],['photo','photo']]){$(id).src=`${f}-${t}.jpg`;$(id).width=p.w;$(id).height=p.h}
+  $('over').alt=`Plate at position ${p.pos} with the grid, recorded MICs and flags drawn on it`;$('photo').alt=`Original photo of the plate at position ${p.pos}`;
+  $('svg').setAttribute('viewBox',`0 0 ${p.w} ${p.h}`);$('calls').replaceChildren();
+  p.calls.forEach((c,i)=>{const b=el('button');b.type='button';b.append(el('span','',`${c.name} ${c.mic}`));const t=el('span','tag '+(c.status==='OK'?'good':'bad'));if(c.issue[0])t.append(sw(c.issue[0]));t.append(c.status==='OK'?'Fits':'Check');b.append(t);b.onclick=()=>{di=i;call()};$('calls').append(b)});
+  call()}
+function call(){const p=P[pi],c=p.calls[di];[...$('calls').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===di));
+  $('svg').replaceChildren();p.calls.forEach((k,i)=>k.wells.forEach(w=>{const g=document.createElementNS('http://www.w3.org/2000/svg','polygon');g.setAttribute('points',w.q.map(a=>a.join()).join(' '));if(i===di)g.setAttribute('class','on');g.onclick=()=>{di=i;call()};$('svg').append(g)}));
+  const D=$('detail');D.replaceChildren();const h=el('p');h.append(el('strong','',`${c.name}: recorded MIC ${c.mic} mcg/mL. `));
+  if(c.status==='OK')h.append('The plate fits this call.');else{h.append(sw(c.issue[0]),ISSUES[c.issue[0]][1]+'.')}D.append(h);
+  const W=el('div','wells'),at=w=>c.cell&&w.rc[0]===c.cell[0]&&w.rc[1]===c.cell[1];
+  [...c.wells].reverse().forEach(w=>{const beh=c.behind.some(b=>b[0]===w.rc[0]&&b[1]===w.rc[1]),x=el('div','well'+(at(w)?' mic':'')+(beh?' behind':'')),d=el('div'),i=el('i');i.style.height=Math.max(0,Math.min(1,w.s))*100+'%';d.append(i);x.title=`${place(...w.rc)}: growth score ${w.s.toFixed(2)}`;x.append(d,el('span','',String(w.c)),el('em','',at(w)?'MIC':place(...w.rc)));W.append(x)});
+  D.append(W,el('p','mute',"Growth in each well, from this plate's negative control (empty) to its growth control (full bar). Drug concentration in mcg/mL falls from left to right."+(c.behind.length?' Orange marks what triggered the flag.':'')));D.lastChild.style.margin='8px 0 0';
+  const m=W.querySelector('.mic');if(m)W.scrollLeft=m.offsetLeft-W.offsetLeft-W.clientWidth/2}
+P.forEach((p,i)=>{const b=el('button','',`${p.label}, position ${p.pos}`);b.type='button';b.onclick=()=>{pi=i;di=Math.max(0,p.calls.findIndex(c=>c.status!=='OK'));plate()};$('tabs').append(b)});
+$('range').oninput=e=>$('view').style.setProperty('--x',e.target.value+'%');
+di=Math.max(0,P[pi].calls.findIndex(c=>c.status!=='OK'));cell();plate();
+</script>
+</body>
+</html>
