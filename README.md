@@ -4,6 +4,12 @@
 
 In antimicrobial susceptibility testing, a lab reads each 96-well plate, records the minimum inhibitory concentration (MIC) for every drug on a paper worksheet, and photographs the plate. Checking that the recorded MICs match the plates, and that only approved results are reported, is slow work done by hand.
 
+**[Try the demo in your browser](https://ainglertjon.github.io/microtiter-read-overlay/)**: click through a saved sample run, with nothing to install.
+
+![The same 96-well plate twice: the original photo, and the overlay with the grid, green rings on the recorded MICs and orange corners on three calls to check](docs/img/plate-before-after.jpg)
+
+*A plate photo and its overlay. Green rings are the MICs recorded on the worksheet. Orange corners mark three calls to check, because the next well down shows almost no growth.*
+
 This tool does the repetitive part and keeps a person in charge of the doubtful cases:
 
 1. **Reads the scanned worksheets** with local OCR (Tesseract). A result is kept only when two independent reads agree, the value is a legal two-fold dilution for that drug's range, the replicate's Status is ticked *Approved* and *Do Not Send* is empty.
@@ -19,6 +25,14 @@ This tool does the repetitive part and keeps a person in charge of the doubtful 
 4. **Reads handwritten colony counts** from the run log with Claude (for example `55/59 → 57`), then checks in code that each count is the mean of its plate counts.
 5. **Draws the well grid on each plate photo**, marks the MIC calls and breakpoints, and scores every well's brightness against the growth and negative controls. Calls that don't fit the plate are flagged: a clear well below the MIC, trailing growth, skipped wells, or an MIC well that looks like growth.
 6. **Builds one composite per isolate:** the replicate overlays plus its purity plate photo, with a `QC_Summary.csv` of every check and a gallery that shows the flagged composites first.
+
+![The review window: a scanned worksheet row with the held cell outlined in red, why it was held, and a box to type the result](docs/img/review-window.png)
+
+*The review window, on a cell the local reader couldn't settle.*
+
+![Three plate overlays and a purity plate photo for one isolate, with a legend of the issues found](docs/img/composite.jpg)
+
+*The composite for one isolate: three replicates and the purity plate.*
 
 ## Reading the overlay flags
 
@@ -113,6 +127,7 @@ worksheet_review.py       held-cell dialog and review window
 calibrate_grid_bounds.py  measures where the wells sit on a set of plate photos
 grid_calibration.json     the measurements used for grid placement
 demo/                     simulated sample run
+docs/                     browser demo (saved output of the sample run) and README pictures
 ```
 
 ## Limitations
