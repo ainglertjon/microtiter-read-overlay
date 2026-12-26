@@ -591,7 +591,7 @@ def classify_header(text):
     m = re.search(r'C\s*Bank\s*N[o0]\W*(\d+)', t, re.IGNORECASE)     # 'QC' / '@C'
     if m:
         return 'qc', m.group(1)
-    m = re.search(r'Susceptibility\s*Testing\W*Run\W*(\d+)', t, re.IGNORECASE)
+    m = re.search(r'Sus\w{1,3}tibility\s*Testing\W*Run\W*(\d+)', t, re.IGNORECASE)      # 'Susseptibility'
     if m:
         return 'runsheet', m.group(1)
     return None, None
@@ -633,6 +633,7 @@ class WorksheetReader:
         self.runsheet = {}          # position -> dict(isolate, org_code, subject, specid)
         self.blocks = {}            # (run, pos, panel) -> block dict (newest wins)
         self.questions = []         # unresolved items for the review CSV
+        self._results_seen = 0          # result cells looked at, to notice pages that gave none
         self.api_calls = 0
         self.claude_checks = []     # audit of held cells sent to Claude (write_claude_checks)
         self._last_api = None
@@ -653,6 +654,9 @@ class WorksheetReader:
                 if p['kind'] == 'runsheet':
                     self._parse_runsheet(p)
                     self.runsheet_pages.append(p)
+            for p in pages:
+                if p['kind'] is None and re.search(r'tib\w{2,5}ty\s*Test', p['header'], re.IGNORECASE):
+                    self._page_unread(p, "worksheet title not recognised")
             doc_blocks = self._parse_sheets(pages)
             # A panel section with every result cell empty for a replicate (and no
             # status ticked) wasn't tested in this run; it isn't a result block, and
@@ -926,9 +930,25 @@ class WorksheetReader:
                 model = new_model
                 self._resolve_positions(model, sheet, p)
             if not model:
+                self._page_unread(p, "table columns not recognised")
                 continue
+            before = (self._results_seen, len(self.questions))
             panel = self._parse_table(p, sheet, model, panel, blocks)
+            if new_model and (self._results_seen, len(self.questions)) == before and not any(
+                    q['page'] == p['page'] + 1 and q['source'] == os.path.basename(p['pdf']) for q in self.questions):
+                self._page_unread(p, "no drug rows recognised")
         return blocks
+
+    def _page_unread(self, p, why):
+        """List a worksheet page nothing was read from, so it is never skipped silently."""
+        kind, ident = p['kind'], p.get('ident')
+        self.questions.append({
+            'source': os.path.basename(p['pdf']), 'page': p['page'] + 1,
+            'sheet': f"{'Isolate' if kind == 'isolate' else 'QC Bank'} {ident}" if kind else '',
+            'run': self.run, 'position': '', 'panel': '', 'item': 'whole page',
+            'ocr_text': ' '.join(p['header'].split())[:80],
+            'issue': f"{why}; nothing was read from this page, check the sheet"})
+        self.log(f"    ! Page {p['page'] + 1}: {why}; nothing was read from it")
 
     def _parse_review_box(self, p, sheet):
         labels = {
@@ -957,14 +977,14 @@ class WorksheetReader:
     # 'Run 135 - 16 - 10/21/2026' on lab copies; de-identified copies have no date
     # and may read 'Run 10 Pos 16'
     _GROUP_HDR_RE = re.compile(r'(\d+)\s*\D{1,3}\s*(\d+)\s*\D{1,4}\s*(\d{1,2}/\d{1,2}/\d{4})'
-                               r'|R[uv]n\W{0,3}(\d+)\s*(?:P[o0]s\.?|\W{1,3})\s*(\d+)')
+                               r'|R[uv]n\W{0,3}(\d+)\s*(?:P[o0]s\.?\s*([iIl](?!\w)|\d+)|\W{1,3}\s*(\d+))')     # 'Pos i' is Pos 1
 
     @staticmethod
     def _hdr_parts(m):
         """(run, position, date) from a _GROUP_HDR_RE match, either form."""
         if m.group(1):
             return int(m.group(1)), int(m.group(2)), m.group(3)
-        return int(m.group(4)), int(m.group(5)), ''
+        return int(m.group(4)), int(re.sub(r'\D', '1', m.group(5) or m.group(6))), ''
 
     def _column_model(self, p):
         """Column layout from the header rows. Replicate groups come from the
@@ -1055,7 +1075,7 @@ class WorksheetReader:
         one; the header text comes from the page's words just above it. Returns
         pseudo-cells shaped like detected header cells, ending at the sub-header row."""
         cells = p['cells']
-        res = sorted((c for c in cells if re.fullmatch(r'\W*Res[uv]l[t1]\W*', c['text'].strip(), re.IGNORECASE)
+        res = sorted((c for c in cells if re.fullmatch(r'\W*Res[uv][l1i|][t1]\W*', c['text'].strip(), re.IGNORECASE)
                       and c['box'][1] < 0.6 * p['size'][1]), key=lambda c: c['box'][0])
         if not res:
             return []
@@ -1067,8 +1087,16 @@ class WorksheetReader:
             x1 = res[i + 1]['box'][0] - 4 if i + 1 < len(res) else right
             above = sorted((wb for wb in words if x0 - 10 <= wb[1][0] + wb[1][2] / 2 <= x1
                             and ry - 3.0 * r['box'][3] <= wb[1][1] < ry - 5), key=lambda wb: wb[1][0])
-            text = ' '.join(t for t, _ in above)
-            if self._GROUP_HDR_RE.search(text):
+            # Read line by line: a comment printed above the header would otherwise
+            # be mixed into it ('Run Isolate 10 Comments Pos 34').
+            lines = []
+            for t, wb in sorted(above, key=lambda wb: wb[1][1]):
+                if not lines or wb[1] - lines[-1][0][1][1] > 15:
+                    lines.append([])
+                lines[-1].append((t, wb))
+            texts = [' '.join(t for t, _ in sorted(ln, key=lambda wb: wb[1][0])) for ln in lines]
+            text = next((s for s in reversed(texts) if self._GROUP_HDR_RE.search(s)), None)
+            if text:
                 h = int(1.0 * r['box'][3])
                 out.append({'box': (x0, ry - h, x1 - x0, h), 'text': text, 'words': [], 'ink': 0.0})
         return out
@@ -1264,6 +1292,7 @@ class WorksheetReader:
                 'results': {}}
 
     def _read_result(self, p, sheet, g, row, rng, code, panel, drug_text):
+        self._results_seen += 1
         rx0, ry0, rw, rh = g['result']
         in_group = [c for c in row if g['x0'] - 5 <= _cx(c) <= g['x1'] + 5]
         res_cell = min((c for c in in_group if abs(_cx(c) - (rx0 + rw / 2)) < rw * 0.6),
