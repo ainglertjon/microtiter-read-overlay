@@ -107,7 +107,9 @@ Everything in the demo is simulated. I prepared the samples, plates, photos and 
 
 ```
 smart_grid_gui.py         desktop app: file mode, batch mode, review and summary windows
-add_smart_grid.py         plate grid detection, overlays, brightness QC, panel layouts and breakpoints
+add_smart_grid.py         plate grid detection, overlays, brightness QC
+panels/                   one file per panel: layout and breakpoints; plus QC ranges and drug names
+panels.py                 reads and checks the panel files
 worksheet_reader.py       worksheet PDFs -> MIC CSV (OCR, legal-value checks, held cells, Claude questions)
 worksheet_review.py       held-cell dialog and review window
 calibrate_grid_bounds.py  measures where the wells sit on a set of plate photos
@@ -117,7 +119,7 @@ demo/                     simulated sample run
 
 ## Limitations
 
-- Plate layouts, breakpoint lines and QC ranges are built in for the panels this was developed on (Acinetobacter, Enterobacterales, Pseudomonas and Staphylococcus panels). Other panels need their own tables in `add_smart_grid.py`.
+- Panels are included for the plates this was developed on (Acinetobacter, Enterobacterales, Pseudomonas and Staphylococcus). Add your own as a file: see [panels/README.md](panels/README.md). The worksheet reader still expects this lab's table format.
 - The worksheet reader is tuned to one worksheet layout. Its checks hold back cells rather than guess, so an unfamiliar layout produces more held cells, not silent errors.
 
 ## License

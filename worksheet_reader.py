@@ -49,6 +49,8 @@ try:
 except ImportError:  # pragma: no cover
     pytesseract = None
 
+import panels
+
 DPI = 300
 # Study code written to the STUDYID column of the output CSV (blank unless set).
 STUDYID = os.environ.get("BMD_STUDYID", "")
@@ -58,35 +60,12 @@ API_MODEL = "claude-opus-5-5"
 # prefix that exports and worksheets put in front ('<code> ACIN Panel');
 # match_panel ignores that prefix. The overlay tool matches PANELNAME as a
 # substring of the image file name, which still holds with the prefix there.
-KNOWN_PANELS = [
-    "ENT Panel 1_v2", "Ent Panel 2_v3", "ENT Supp", "STA_v2", "ENT Panel 2_v4", "PSEU Panel",
-    "Ent_1_Phase_2", "ACIN Panel_v2", "STA_24hr", "ACIN Panel", "ACIN Supp Panel",
-    "Entero Panel 1", "Entero Panel 2",
-]
-
-# TESTCODE -> drug description (from the result export's TESTDESC).
-DRUGS = {
-    "AMK": "Amikacin", "AMP-SUB": "Ampicillin-sulbactam",
-    "AMX-CLA": "Amoxicillin-clavulanic acid", "C-T": "Ceftolozane-tazobactam",
-    "CAZ": "Ceftazidime", "CAZ-AVI": "Ceftazidime-avibactam", "CFZ": "Cefazolin",
-    "CIP": "Ciprofloxacin", "CPT": "Ceftaroline", "CRO": "Ceftriaxone",
-    "DAP": "Daptomycin", "DOX": "Doxycycline", "ETP": "Ertapenem", "FEP": "Cefepime",
-    "FOX": "Cefoxitin", "LEV": "Levofloxacin", "LZD": "Linezolid", "MEM": "Meropenem",
-    "MIN": "Minocycline", "NIT": "Nitrofurantoin", "OXA": "Oxacillin",
-    "PIP-TAZ": "Piperacillin-tazobactam", "SUL-DUR": "Sulbactam-durlobactam",
-    "TMP-SMX": "Trimethoprim-sulfamethoxazole", "VAN": "Vancomycin",
-}
-# Worksheet spellings (lower case, letters only) -> TESTCODE. Used for exact
-# hits and as the targets for fuzzy matching of OCR slips ('TrimSuifa').
-WS_DRUG_NAMES = {
-    "ciprofloxacin": "CIP", "ampsulb": "AMP-SUB", "piptazo": "PIP-TAZ", "minocycline": "MIN",
-    "meropenem": "MEM", "ceftoltazo": "C-T", "cefoxitin": "FOX", "ceftazavi": "CAZ-AVI",
-    "amikacin": "AMK", "trimsulfa": "TMP-SMX", "ertapenem": "ETP", "amoxclav": "AMX-CLA",
-    "cefepime": "FEP", "levofloxacin": "LEV", "ceftriaxone": "CRO", "cefazolin": "CFZ",
-    "nitrofurantoin": "NIT", "ceftazidime": "CAZ", "ceftaroline": "CPT", "daptomycin": "DAP",
-    "doxycycline": "DOX", "linezolid": "LZD", "oxacillin": "OXA", "vancomycin": "VAN",
-    "suldur": "SUL-DUR", "sulbactamdurlobactam": "SUL-DUR", "sxt": "TMP-SMX", "tmpsmx": "TMP-SMX",
-}
+# TESTCODE -> drug description, and worksheet spellings (lower case, letters only)
+# -> TESTCODE. Spellings are used for exact hits and as the targets for fuzzy
+# matching of OCR slips ('TrimSuifa'). Both come from panels/drugs.json.
+DRUGS, WS_DRUG_NAMES = panels.load_drugs()
+KNOWN_PANELS = [n for p in panels.load_panels(known_drugs=DRUGS) for n in p['worksheet_names']]
+KNOWN_PANELS.append("Entero Panel 2")      # read off worksheets, but has no plate layout
 DRUG_ALIASES = WS_DRUG_NAMES
 
 SERIES = [0.002, 0.004, 0.008, 0.015, 0.03, 0.06, 0.12, 0.25, 0.5,

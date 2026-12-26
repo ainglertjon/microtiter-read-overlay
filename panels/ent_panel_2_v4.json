@@ -1,0 +1,29 @@
+{
+  "name": "ENT Panel 2_v4",
+  "file_names": ["ENT Panel 2_v4"],
+  "worksheet_names": ["ENT Panel 2_v4"],
+  "family": "Enterobacterales",
+  "mic_decreases": "top to bottom",
+  "plate": {
+    "A": ["AMK 256",        "TMP-SMX 32",     "ETP 8",          "AMX-CLA 128",    "FEP 256",        "FEP 1",          "LEV 32",         "CRO 256",        "CRO 1",          "CFZ 128",        "",               "CAZ 128"],
+    "B": ["AMK 128",        "TMP-SMX 16",     "ETP 4",          "AMX-CLA 64",     "FEP 128",        "FEP 0.5",        "LEV 16",         "CRO 128",        "CRO 0.5",        "CFZ 64",         "",               "CAZ 64"],
+    "C": ["AMK 64",         "TMP-SMX 8",      "ETP 2",          "AMX-CLA 32",     "FEP 64",         "FEP 0.25",       "LEV 8",          "CRO 64",         "CRO 0.25",       "CFZ 32",         "NIT 64",         "CAZ 32"],
+    "D": ["AMK 32",         "TMP-SMX 4",      "ETP 1",          "AMX-CLA 16",     "FEP 32",         "FEP 0.12",       "LEV 4",          "CRO 32",         "CRO 0.12",       "CFZ 16",         "NIT 32",         "CAZ 16"],
+    "E": ["AMK 16",         "TMP-SMX 2",      "ETP 0.5",        "AMX-CLA 8",      "FEP 16",         "FEP <=0.06",     "LEV 2",          "CRO 16",         "CRO 0.06",       "CFZ 8",          "NIT 16",         "CAZ 8"],
+    "F": ["AMK 8",          "TMP-SMX 1",      "ETP 0.25",       "AMX-CLA 4",      "FEP 8",          "LEV 0.12",       "LEV 1",          "CRO 8",          "CRO <=0.03",     "CFZ 4",          "NIT 8",          "CAZ <=4"],
+    "G": ["AMK 4",          "TMP-SMX 0.5",    "ETP 0.12",       "AMX-CLA 2",      "FEP 4",          "LEV 0.06",       "LEV 0.5",        "CRO 4",          "CFZ 0.5",        "CFZ 2",          "NIT 4",          "GC"],
+    "H": ["AMK <=2",        "TMP-SMX <=0.25", "ETP <=0.06",     "AMX-CLA <=1",    "FEP 2",          "LEV <=0.03",     "LEV 0.25",       "CRO 2",          "CFZ <=0.25",     "CFZ 1",          "NIT <=2",        "NC"]
+  },
+  "breakpoints": {
+    "LEV": {"upper": 2, "lower": 0.5},
+    "AMX-CLA": {"upper": 32, "lower": 8},
+    "CRO": {"upper": 4, "lower": 1},
+    "FEP": {"upper": 16, "lower": 2},
+    "CFZ": {"upper": 8, "lower": 2},
+    "NIT": {"upper": 128, "lower": 32},
+    "CAZ": {"upper": 16, "lower": 4},
+    "AMK": {"upper": 16, "lower": 4},
+    "TMP-SMX": {"upper": 4, "lower": null},
+    "ETP": {"upper": 2, "lower": 0.5}
+  }
+}
