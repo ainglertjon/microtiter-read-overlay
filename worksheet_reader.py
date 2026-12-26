@@ -247,6 +247,27 @@ def drug_code(name):
     return None
 
 
+def drug_names_in(text):
+    """TESTCODEs named by the separate words of a label cell. More than one means
+    the cell covers several table rows ('Ciprofloxacin Sulbactam_Durlobactam')."""
+    return {c for c in map(drug_code, (text or '').split()) if c}
+
+
+def split_label_cell(lead, dil_cells):
+    """One label cell per table row. When the ruling line between two drug names is
+    too faint to detect, both land in one tall cell beside two dilution cells; each
+    word then belongs to the dilution cell nearest its height."""
+    if len(dil_cells) < 2:
+        return [lead]
+    x, _, w, _ = lead['box']
+    words = [[] for _ in dil_cells]
+    for text, box in lead['words']:
+        i = min(range(len(dil_cells)), key=lambda k: abs(_cy(dil_cells[k]) - (box[1] + box[3] / 2)))
+        words[i].append((text, box))
+    return [{**lead, 'box': (x, d['box'][1], w, d['box'][3]), 'words': ws, 'text': ' '.join(t for t, _ in ws)}
+            for d, ws in zip(dil_cells, words)]
+
+
 _CONTROL_RE = re.compile(r'contr|ontro|negativ|egative', re.IGNORECASE)
 _STOP_WORDS = ('date', 'name', 'review', 'release', 'event', 'project', 'datetime', 'results')
 
@@ -1133,6 +1154,15 @@ class WorksheetReader:
             dx0 = model['drug_x'][0]
             leaders = [c for c in leaders if c['box'][0] >= dx0 - 40]
         leaders.sort(key=lambda c: c['box'][1])
+        if model['dil_x']:
+            d0, d1 = model['dil_x'][0] - 15, model['dil_x'][1]
+            split = []
+            for lead in leaders:
+                y, h = lead['box'][1], lead['box'][3]
+                dils = sorted((c for c in cells if c is not lead and d0 <= c['box'][0] <= d1
+                               and y <= _cy(c) <= y + h), key=_cy)
+                split += split_label_cell(lead, dils) if lead['box'][0] < d0 else [lead]
+            leaders = split
         consumed = set()
         for lead in leaders:
             if id(lead) in consumed:
@@ -1166,6 +1196,12 @@ class WorksheetReader:
                              <= model['dil_x'][1]), None)
             if dil_cell is not None:
                 consumed.add(id(dil_cell))
+            if panel and (len(drug_names_in(text)) > 1 or self._stacked_results(model, row)):
+                # Rows that couldn't be told apart: a result here could be the
+                # neighbouring drug's, so none is kept.
+                self._question(p, sheet, panel, None, f"drug name '{text}'", text,
+                               "two table rows read as one; results not kept, check the sheet")
+                continue
             if code is None:
                 if panel and re.search(r'[A-Za-z]{4,}', text) and dil_cell is not None:
                     self._question(p, sheet, panel, None, f"drug name '{text}'", text,
@@ -1181,6 +1217,16 @@ class WorksheetReader:
                 blk = self._block(blocks, key, sheet, g, p, panel)
                 blk['results'][code] = self._read_result(p, sheet, g, row, rng, code, panel, text)
         return panel
+
+    @staticmethod
+    def _stacked_results(model, row):
+        """True if a replicate has two result cells, one above the other, in this row."""
+        for g in model['groups']:
+            rx, _, rw, _ = g['result']
+            col = [c for c in row if abs(_cx(c) - (rx + rw / 2)) < rw * 0.6 and c['box'][2] < 1.4 * rw]
+            if len(col) > 1:
+                return True
+        return False
 
     def _block(self, blocks, key, sheet, g, p, panel):
         """The result block for run/position/panel. Within one file, a second
