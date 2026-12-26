@@ -9,6 +9,8 @@ import re
 import os
 import json
 
+import panels
+
 
 # ---------------------------------------------------------------------------
 # Grid calibration data (produced by calibrate_grid_bounds.py)
@@ -30,494 +32,10 @@ except FileNotFoundError:
     pass
 
 
-# Column labels for Ent Panel 2_v3 plates (col_index -> list of labels per row A-H)
-ACIN_PANEL_LABELS = {
-    0: [" AMP-SUB 512", "", " FEP 512", " PIP-TAZ 1024",
-        " MIN 32", " CIP 8", " SUL-DUR 32", " AMK 256"],
-    1: [" AMP-SUB 256", "", " FEP 256", " PIP-TAZ 512",
-        " MIN 16", " CIP 4", " SUL-DUR 16", " AMK 128"],
-    2: [" AMP-SUB 128", "", " FEP 128", " PIP-TAZ 256",
-        " MIN 8", " CIP 2", " SUL-DUR 8", " AMK 64"],
-    3: [" AMP-SUB 64", "", " FEP 64", " PIP-TAZ 128",
-        " MIN 4", " CIP 1", " SUL-DUR 4", " AMK 32"],
-    4: [" AMP-SUB 32", "", " FEP 32", " PIP-TAZ 64",
-        " MIN 2", " CIP 0.5", " SUL-DUR 2", " AMK 16"],
-    5: [" AMP-SUB 16", "", " FEP 16", " PIP-TAZ 32",
-        " MIN 1", " CIP 0.25", " SUL-DUR 1", " AMK 8"],
-    6: [" AMP-SUB 8", "", " FEP 8", " PIP-TAZ 16",
-        " MIN 0.5", " CIP 0.125", " SUL-DUR 0.5", " AMK 4"],
-    7: [" AMP-SUB 4", "", " FEP 4", " PIP-TAZ 8",
-         " MIN 0.25", " CIP 0.06", " SUL-DUR <=0.25", " AMK 2"],
-    8: [" AMP-SUB 2", "", " FEP 2", " PIP-TAZ 4",
-         " MIN <=0.12", " CIP <=0.03", "", " AMK 1"],
-    9: [" AMP-SUB 1", "", " FEP 1", " PIP-TAZ 2",
-         "", "", "", " AMK <=0.5"],
-    10: [" AMP-SUB 0.5", "", " FEP 0.5", " PIP-TAZ 1",
-         "", "", "", ""],
-    11: [" AMP-SUB <=0.25", "", " FEP <=0.25", " PIP-TAZ <=0.5",
-         "", "", " GC", " NC"]
-}
-
-ACIN_SUPP_PANEL_LABELS = {
-    0: [" MEM 128", "", " MEM 128", "",
-         " MEM 128", "", "", ""],
-    1: [" MEM 64", "", " MEM 64", "",
-         " MEM 64", "", "", ""],
-    2: [" MEM 32", "", " MEM 32", "",
-         " MEM 32", "", "", ""],
-    3: [" MEM 16", "", " MEM 16", "",
-         " MEM 16", "", "", ""],
-    4: [" MEM 8", "", " MEM 8", "",
-         " MEM 8", "", "", ""],
-    5: [" MEM 4", "", " MEM 4", "",
-         " MEM 4", "", "", ""],
-    6: [" MEM 2", "", " MEM 2", "",
-         " MEM 2", "", "", ""],
-    7: [" MEM 1", "", " MEM 1", "",
-         " MEM 1", "", "", ""],
-    8: [" MEM 0.5", "", " MEM 0.5", "",
-         " MEM 0.5", "", "", ""],
-    9: [" MEM 0.25", "", " MEM 0.25", "",
-         " MEM 0.25", "", "", ""],
-    10: [" MEM 0.12", "", " MEM 0.12", "",
-         " MEM 0.12", "", "", ""],
-    11: [" MEM <=0.06", "", " MEM <=0.06", "",
-         " MEM <=0.06", " GC", "", " NC"],
-}
-
-ENT_PANEL_2V3_LABELS = {
-    3: [" AMX-CLA 128", " AMX-CLA 64", " AMX-CLA 32", " AMX-CLA 16",
-        " AMX-CLA 8", " AMX-CLA 4", " AMX-CLA 2", " AMX-CLA <=1"],
-    4: [" FEP 256", " FEP 128", " FEP 64", " FEP 32",
-        " FEP 16", " FEP 8", " FEP 4", " FEP 2"],
-    5: [" FEP 1", " FEP 0.5", " FEP 0.25", " FEP 0.12",
-        " FEP <=0.06", " LEV 0.12", " LEV 0.06", " LEV <=0.03"],
-    6: [" LEV 32", " LEV 16", " LEV 8", " LEV 4",
-        " LEV 2", " LEV 1", " LEV 0.5", " LEV 0.25"],
-    7: [" CRO 256", " CRO 128", " CRO 64", " CRO 32",
-        " CRO 16", " CRO 8", " CRO 4", " CRO 2"],
-    8: [" CRO 1", " CRO 0.5", " CRO 0.25", " CRO 0.12",
-        " CRO 0.06", " CRO <=0.03", " CFZ 0.5", " CFZ <=0.25"],
-    9: [" CFZ 128", " CFZ 64", " CFZ 32", " CFZ 16",
-        " CFZ 8", " CFZ 4", " CFZ 2", " CFZ 1"],
-    10: ["", "", " NIT 64", " NIT 32",
-         " NIT 16", " NIT 8", " NIT 4", " NIT <=2"],
-    11: [" CAZ 128", " CAZ 64", " CAZ 32", " CAZ 16",
-         " CAZ 8", " CAZ <=4", " GC", " NC"]
-}
-PSEU_PANEL_LABELS = {
-    0: [" PIP-TAZ 1024", " C-T 256", " FEP 512", " LEV 32",
-        " MEM 128", " CAZ-AVI 256", " CAZ 64"],
-    1: [" PIP-TAZ 512", " C-T 128", " FEP 256", " LEV 16",
-        " MEM 64", " CAZ-AVI 128", " CAZ 32"],
-    2: [" PIP-TAZ 256", " C-T 64", " FEP 128", " LEV 8",
-        " MEM 32", " CAZ-AVI 64", " CAZ 16"],
-    3: [" PIP-TAZ 128", " C-T 32", " FEP 64", " LEV 4",
-        " MEM 16", " CAZ-AVI 32", " CAZ 8"],
-    4: [" PIP-TAZ 64", " C-T 16", " FEP 32", " LEV 2",
-        " MEM 8", " CAZ-AVI 16", " CAZ 4"],
-    5: [" PIP-TAZ 32", " C-T 8", " FEP 16", " LEV 1",
-        " MEM 4", " CAZ-AVI 8", " CAZ 2"],
-    6: [" PIP-TAZ 16", " C-T 4", " FEP 8", " LEV 0.5",
-        " MEM 2", " CAZ-AVI 4", " CAZ 1"],
-    7: [" PIP-TAZ 8", " C-T 2", " FEP 4", " LEV 0.25",
-         " MEM 1", " CAZ-AVI 2", " CAZ 0.5"],
-    8: [" PIP-TAZ 4", " C-T 1", " FEP 2", " LEV 0.12",
-         " MEM 0.5", " CAZ-AVI 1", " CAZ 0.25"],
-    9: [" PIP-TAZ 2", " C-T 0.5", " FEP 1", " LEV 0.06",
-         " MEM 0.25", " CAZ-AVI 0.5", " CAZ 0.12"],
-    10: [" PIP-TAZ 1", " C-T 0.25", " FEP 0.5", " LEV 0.03",
-         " MEM 0.12", " CAZ-AVI 0.25", " CAZ 0.06"],
-    11: [" PIP-TAZ <=0.5", " C-T <=0.12", " FEP <=0.25", " LEV <=0.015",
-         " MEM <=0.06", " CAZ-AVI <=0.12", " GC", " NC"]
-}
-STA_v2_PANEL_LABELS = {
-    0: [" DAP 8", " DAP 4", " DAP 2", " DAP 1",
-        " DAP 0.5", " DAP 0.25", " DAP 0.12", " DAP <=0.06"],
-    1: [" LZD 64", " LZD 32", " LZD 16", " LZD 8",
-        " LZD 4", " LZD 2", " LZD 1", " LZD <=0.5"],
-    2: [" MIN 128", " MIN 64", " MIN 32", " MIN 16",
-        " MIN 8", " MIN 4", " MIN 2", " MIN 1"],
-    3: [" MIN 0.5", " MIN 0.25", " MIN 0.12", " MIN 0.06",
-        " MIN <=0.03", " LEV 0.12", " LEV 0.06", " LEV <=0.03"],
-    4: [" LEV 32", " LEV 16", " LEV 8", " LEV 4",
-        " LEV 2", " LEV 1", " LEV 0.5", " LEV 0.25"],
-    5: [" LEV 64", " FOX 32", " FOX 16", " FOX 8",
-        " FOX 4", " FOX 2", " FOX <=1", " VAN <=0.25"],
-    6: [" VAN 64", " VAN 32", " VAN 16", " VAN 8",
-        " VAN 4", " VAN 2", " VAN 1", " VAN 0.5"],
-    7: [" VAN 128", "", "", " NIT 64",
-         " NIT 32", " NIT 16", " NIT 8", " NIT <=4"],
-    8: [" OXA 32", " OXA 16", " OXA 8", " OXA 4",
-         " OXA 2", " OXA 1", " OXA 0.5", " OXA 0.25"],
-    9: [" OXA 0.12", " OXA <=0.06", " TMP-SMX 4", " TMP-SMX 2",
-         " TMP-SMX 1", " TMP-SMX <=0.5", " CPT 0.12", " CPT <=0.06"],
-    10: [" CPT 32", " CPT 16", " CPT 8", " CPT 4",
-         " CPT 2", " CPT 1", " CPT 0.5", " CPT 0.25"],
-    11: [" DOX 8", " DOX 4", " DOX 2", " DOX 1",
-         " DOX 0.5", " DOX <=0.25", " GC", " NC"]
-}
-ENT_SUPP_PANEL_LABELS = {
-    0: [" AMK 256", " TMP-SMX 32", " ETP 8", " FOX 128",
-         "", "", "", ""],
-    1: [" AMK 128", " TMP-SMX 16", " ETP 4", " FOX 64",
-         "", "", "", ""],
-    2: [" AMK 64", " TMP-SMX 8", " ETP 2", " FOX 32",
-         "", "", "", ""],
-    3: [" AMK 32", " TMP-SMX 4", " ETP 1", " FOX 16",
-         "", "", "", ""],
-    4: [" AMK 16", " TMP-SMX 2", " ETP 0.5", " FOX 8",
-         "", "", "", ""],
-    5: [" AMK 8", " TMP-SMX 1", " ETP 0.25", " FOX 4",
-         "", "", "", ""],
-    6: [" AMK 4", " TMP-SMX 0.5", " ETP 0.125", " FOX 2",
-         "", "", "", ""],
-    7: [" AMK <=2", " TMP-SMX <=0.25", " ETP <=0.06", " FOX 1",
-         "", "", "", ""],
-    8: ["", "", "", " FOX <=0.5",
-         "", "", "", ""],
-    9: ["", "", "", "",
-         "", "", "", ""],
-    10: ["", "", "", "",
-         "", "", "", ""],
-    11: ["", "", "", "",
-         "", "", " GC", " NC"],
-}
-
-ENT_PANEL_1v2_LABELS = {
-    0: [" CIP 8", " AMP-SUB 512", " PIP-TAZ 512", " MIN 256",
-        " MEM 64", " C-T 128", "", " CAZ-AVI 256"],
-    1: [" CIP 4", " AMP-SUB 256", " PIP-TAZ 256", " MIN 128",
-        " MEM 32", " C-T 64", "", " CAZ-AVI 128"],
-    2: [" CIP 2", " AMP-SUB 128", " PIP-TAZ 128", " MIN 64",
-        " MEM 16", " C-T 32", "", " CAZ-AVI 64"],
-    3: [" CIP 1", " AMP-SUB 64", " PIP-TAZ 64", " MIN 32",
-        " MEM 8", " C-T 16", "", " CAZ-AVI 32"],
-    4: [" CIP 0.5", " AMP-SUB 32", " PIP-TAZ 32", " MIN 16",
-        " MEM 4", " C-T 8", "", " CAZ-AVI 16"],
-    5: [" CIP 0.25", " AMP-SUB 16", " PIP-TAZ 16", " MIN 8",
-        " MEM 2", " C-T 4", "", " CAZ-AVI 8"],
-    6: [" CIP 0.12", " AMP-SUB 8", " PIP-TAZ 8", " MIN 4",
-        " MEM 1", " C-T 2", "", " CAZ-AVI 4"],
-    7: [" CIP 0.06", " AMP-SUB 4", " PIP-TAZ 4", " MIN 2",
-         " MEM 0.5", " C-T 1", "", " CAZ-AVI 2"],
-    8: [" CIP <=0.03", " AMP-SUB 2", " PIP-TAZ 2", " MIN 1",
-         " MEM 0.25", " C-T 0.5", "", " CAZ-AVI 1"],
-    9: ["", " AMP-SUB 1", " PIP-TAZ 1", " MIN 0.5",
-         " MEM 0.12", " C-T 0.25", "", " CAZ-AVI 0.5"],
-    10: ["", " AMP-SUB 0.5", " PIP-TAZ 0.5", " MIN 0.25",
-         " MEM 0.06", " C-T 0.12", "", " CAZ-AVI <=0.25"],
-    11: ["", " AMP-SUB <=0.25", " PIP-TAZ <=0.25", " MIN <=0.12",
-         " MEM <=0.03", " C-T <=0.06", " GC", " NC"]
-}
-
-ENT_PANEL_Phase2_2V4_LABELS = {
-    0: [" AMK 256", " AMK 128", " AMK 64", " AMK 32",
-        " AMK 16", " AMK 8", " AMK 4", " AMK <=2"],
-    1: [" TMP-SMX 32", " TMP-SMX 16", " TMP-SMX 8", " TMP-SMX 4",
-        " TMP-SMX 2", " TMP-SMX 1", " TMP-SMX 0.5", " TMP-SMX <=0.25"],
-    2: [" ETP 8", " ETP 4", " ETP 2", " ETP 1",
-        " ETP 0.5", " ETP 0.25", " ETP 0.12", " ETP <=0.06"],
-    3: [" AMX-CLA 128", " AMX-CLA 64", " AMX-CLA 32", " AMX-CLA 16",
-        " AMX-CLA 8", " AMX-CLA 4", " AMX-CLA 2", " AMX-CLA <=1"],
-    4: [" FEP 256", " FEP 128", " FEP 64", " FEP 32",
-        " FEP 16", " FEP 8", " FEP 4", " FEP 2"],
-    5: [" FEP 1", " FEP 0.5", " FEP 0.25", " FEP 0.12",
-        " FEP <=0.06", " LEV 0.12", " LEV 0.06", " LEV <=0.03"],
-    6: [" LEV 32", " LEV 16", " LEV 8", " LEV 4",
-        " LEV 2", " LEV 1", " LEV 0.5", " LEV 0.25"],
-    7: [" CRO 256", " CRO 128", " CRO 64", " CRO 32",
-        " CRO 16", " CRO 8", " CRO 4", " CRO 2"],
-    8: [" CRO 1", " CRO 0.5", " CRO 0.25", " CRO 0.12",
-        " CRO 0.06", " CRO <=0.03", " CFZ 0.5", " CFZ <=0.25"],
-    9: [" CFZ 128", " CFZ 64", " CFZ 32", " CFZ 16",
-        " CFZ 8", " CFZ 4", " CFZ 2", " CFZ 1"],
-    10: ["", "", " NIT 64", " NIT 32",
-         " NIT 16", " NIT 8", " NIT 4", " NIT <=2"],
-    11: [" CAZ 128", " CAZ 64", " CAZ 32", " CAZ 16",
-         " CAZ 8", " CAZ <=4", " GC", " NC"]
-}
-
-ENT_PANEL_Phase2_1_LABELS = {
-    0: [" CIP 8", " AMP-SUB 512", " PIP-TAZ 512", " MIN 256",
-        " MEM 64", " C-T 128", " FOX 128", ""],
-    1: [" CIP 4", " AMP-SUB 256", " PIP-TAZ 256", " MIN 128",
-        " MEM 32", " C-T 64", " FOX 64", " CAZ-AVI 128"],
-    2: [" CIP 2", " AMP-SUB 128", " PIP-TAZ 128", " MIN 64",
-        " MEM 16", " C-T 32", " FOX 32", " CAZ-AVI 64"],
-    3: [" CIP 1", " AMP-SUB 64", " PIP-TAZ 64", " MIN 32",
-        " MEM 8", " C-T 16", " FOX 16", " CAZ-AVI 32"],
-    4: [" CIP 0.5", " AMP-SUB 32", " PIP-TAZ 32", " MIN 16",
-        " MEM 4", " C-T 8", " FOX 8", " CAZ-AVI 16"],
-    5: [" CIP 0.25", " AMP-SUB 16", " PIP-TAZ 16", " MIN 8",
-        " MEM 2", " C-T 4", " FOX 4", " CAZ-AVI 8"],
-    6: [" CIP 0.12", " AMP-SUB 8", " PIP-TAZ 8", " MIN 4",
-        " MEM 1", " C-T 2", " FOX 2", " CAZ-AVI 4"],
-    7: [" CIP 0.06", " AMP-SUB 4", " PIP-TAZ 4", " MIN 2",
-         " MEM 0.5", " C-T 1", " FOX 1", " CAZ-AVI 2"],
-    8: [" CIP <=0.03", " AMP-SUB 2", " PIP-TAZ 2", " MIN 1",
-         " MEM 0.25", " C-T 0.5", " FOX <=0.5", " CAZ-AVI 1"],
-    9: ["", " AMP-SUB 1", " PIP-TAZ 1", " MIN 0.5",
-         " MEM 0.12", " C-T 0.25", "", " CAZ-AVI 0.5"],
-    10: ["", " AMP-SUB 0.5", " PIP-TAZ 0.5", " MIN 0.25",
-         " MEM 0.06", " C-T 0.12", "", " CAZ-AVI <=0.25"],
-    11: ["", " AMP-SUB <=0.25", " PIP-TAZ <=0.25", " MIN <=0.12",
-         " MEM <=0.03", " C-T <=0.06", " GC", " NC"]
-}
-
-# Breakpoint thresholds for each panel.
-# upper: MIC value whose cell gets a red (resistance) line on its high-MIC edge.
-# lower: MIC value whose cell gets a yellow (susceptibility) line on its low-MIC edge.
-# None means that line is omitted for this antibiotic.
-# organisms: if present, breakpoint only applies when the isolate organism matches one of the listed names.
-# Antibiotics with organism-dependent values use a list of rules; the first matching rule is used.
-PANEL_BREAKPOINTS = {
-    # ── ACIN Panel (vertical: MIC decreases right, higher MIC to left) ────────
-    "ACIN Panel": {
-        "orientation": "vertical",
-        "antibiotics": {
-            "AMP-SUB":  {"upper": 32,  "lower": 8},
-            "FEP":      {"upper": None, "lower": None},
-            "PIP-TAZ":  {"upper": 128,  "lower": 16},
-            "MIN":     {"upper": 4, "lower": 1},
-            "CIP":     {"upper": 4,  "lower": 1},
-            "SUL-DUR": {"upper": 16,  "lower": 4},
-            "AMK":     {"upper": 64, "lower": 16},
-        },
-    },
-    # ── ACIN SUPP Panel (vertical: MIC decreases right, higher MIC to left) ────────
-    "ACIN Supp Panel": {
-        "orientation": "vertical",
-        "antibiotics": {
-            "MEM":  {"upper": 8,  "lower": 2}
-        },
-    },
-    # ── Ent Panel 2_v3 (horizontal: MIC decreases down rows) ──────────────────
-    "Ent Panel 2_v3": {
-        "orientation": "horizontal",
-        "antibiotics": {
-            "LEV":     {"upper": 2,  "lower": 0.5},
-            "AMX-CLA": {"upper": 32, "lower": 8},
-            "CRO":     {"upper": 4,  "lower": 1},
-            "FEP":     {"upper": 16,  "lower": 2},
-            "CFZ":     {"upper": 8,  "lower": 2},
-            "NIT":     {"upper": 128, "lower": 32},
-            "CAZ":     {"upper": 16,  "lower": 4},
-        },
-    },
-    # ── ENT Panel 2_v4 / Phase 2 (horizontal: MIC decreases down rows) ────────
-    # Same as Ent Panel 2_v3 plus AMK/TMP-SMX/ETP folded in from ENT Supp.
-    "ENT Panel 2_v4": {
-        "orientation": "horizontal",
-        "antibiotics": {
-            "LEV":     {"upper": 2,  "lower": 0.5},
-            "AMX-CLA": {"upper": 32, "lower": 8},
-            "CRO":     {"upper": 4,  "lower": 1},
-            "FEP":     {"upper": 16,  "lower": 2},
-            "CFZ":     {"upper": 8,  "lower": 2},
-            "NIT":     {"upper": 128, "lower": 32},
-            "CAZ":     {"upper": 16,  "lower": 4},
-            "AMK":     {"upper": 16, "lower": 4},
-            "TMP-SMX": {"upper": 4,  "lower": None},
-            "ETP":     {"upper": 2,  "lower": 0.5},
-        },
-    },
-    # ── PSEU Panel (vertical: MIC decreases right, higher MIC to left) ────────
-    "PSEU Panel": {
-        "orientation": "vertical",
-        "antibiotics": {
-            "LEV":     {"upper": 4,  "lower": 1,    "organisms": ["Pseudomonas aeruginosa"]},
-            "PIP-TAZ": {"upper": 64, "lower": 16,   "organisms": ["Pseudomonas aeruginosa"]},
-            "C-T":     {"upper": 16,  "lower": 4,    "organisms": ["Pseudomonas aeruginosa"]},
-            "FEP":     {"upper": 32, "lower": 8,   "organisms": ["Pseudomonas aeruginosa"]},
-            "MEM":     {"upper": 8,  "lower": 2,    "organisms": ["Pseudomonas aeruginosa"]},
-            "CAZ-AVI": {"upper": 16,  "lower": None, "organisms": ["Pseudomonas aeruginosa"]},
-            "CAZ":     {"upper": 32, "lower": 8,   "organisms": ["Pseudomonas aeruginosa"]},
-        },
-    },
-    # ── STA_ (horizontal: MIC decreases down rows) ────────────────────────────
-    "STA_": {
-        "orientation": "horizontal",
-        "antibiotics": {
-            "DAP": {"upper": 2,  "lower": None},
-            "LZD": {"upper": 8,  "lower": 4},
-            "MIN": {"upper": 16, "lower": 4},
-            "LEV": {"upper": 8,  "lower": 2,    "organisms": ["Staphylococcus aureus"]},
-            "FOX": {"upper": 8,  "lower": None, "organisms": ["Staphylococcus aureus", "Staphylococcus lugdunensis"]},
-            "VAN": [
-                {"upper": 16, "lower": 2,  "organisms": ["Staphylococcus aureus"]},
-                {"upper": 32, "lower": 4},
-            ],
-            "NIT": {"upper":128, "lower": 32},
-            "DOX": {"upper": 16, "lower": 4},
-            "OXA": [
-                {"upper": 4, "lower": None, "organisms": ["Staphylococcus aureus", "Staphylococcus lugdunensis"]},
-                {"upper": 1, "lower": None},
-            ],
-            "CPT": {"upper": 8, "lower": 1, "organisms": ["Staphylococcus aureus"]},
-            "TMP-SMX": {"upper": 16,  "lower": 2}
-        },
-    },
-    # ── ENT Supp (vertical: MIC decreases right, higher MIC to left) ──────────
-    "ENT Supp": {
-        "orientation": "vertical",
-        "antibiotics": {
-            "AMK":     {"upper": 16, "lower": 4},
-            "TMP-SMX": {"upper": 4,  "lower": None},
-            "ETP":     {"upper": 2,  "lower": 0.5},
-            "FOX":     {"upper": 16, "lower": 4},
-        },
-    },
-    # ── ENT Panel 1_v2 (vertical: MIC decreases right, higher MIC to left) ────
-    "ENT Panel 1_v2": {
-        "orientation": "vertical",
-        "antibiotics": {
-            "CIP":     {"upper": 1,  "lower": 0.25},
-            "AMP-SUB": {"upper": 32, "lower": 8},
-            "PIP-TAZ": {"upper": 32, "lower": 8},
-            "MIN":      {"upper": 16, "lower": 4},
-            "MEM":     {"upper": 4,  "lower": 1},
-            "C-T":     {"upper": 8,  "lower": 2},
-            "CAZ-AVI": {"upper": 16, "lower": None},
-        },
-    },
-    # ── ENT Panel 1 Phase 2 (vertical: MIC decreases right, higher MIC to left) ─
-    # Same as ENT Panel 1_v2 plus FOX folded in from ENT Supp.
-    "ENT Panel 1 Phase 2": {
-        "orientation": "vertical",
-        "antibiotics": {
-            "CIP":     {"upper": 1,  "lower": 0.25},
-            "AMP-SUB": {"upper": 32, "lower": 8},
-            "PIP-TAZ": {"upper": 32, "lower": 8},
-            "MIN":      {"upper": 16, "lower": 4},
-            "MEM":     {"upper": 4,  "lower": 1},
-            "C-T":     {"upper": 8,  "lower": 2},
-            "FOX":     {"upper": 16, "lower": 4},
-            "CAZ-AVI": {"upper": 16, "lower": None},
-        },
-    },
-}
-
-ABX_QC_RANGES = {
-    "AMK": {
-        "ATCC 25922": (0.5, 4),
-        "ATCC 27853": (1, 4),
-        "ATCC 29213": (1, 4),
-    },
-    "CAZ": {
-        "ATCC 25922": (0.06, 0.5),
-        "ATCC 27853": (1, 4),
-        "ATCC 29213": (4, 16),
-        "ATCC 700603": (16, 64),
-    },
-    "CFZ": {
-        "ATCC 25922": (1, 4),
-        "ATCC 29213": (0.25, 1),
-    },
-    "FEP": {
-        "ATCC 25922": (0.016, 0.12),
-        "ATCC 27853": (0.5, 4),
-        "ATCC 29213": (1, 4),
-        "ATCC 700603": (0.5, 2),
-        "NCTC 13304": (16, 128),
-    },
-    "CIP": {
-        "ATCC 25922": (0.004, 0.015),
-        "ATCC 27853": (0.12, 1),
-        "ATCC 29213": (0.12, 0.5),
-    },
-    "CPT": {
-        "ATCC 25922": (0.03, 0.12),
-        "ATCC 29213": (0.12, 0.5),
-        "ATCC 700603": (2, 8),
-    },
-    "CRO": {
-        "ATCC 25922": (0.03, 0.12),
-        "ATCC 27853": (8, 64),
-        "ATCC 29213": (1, 8),
-    },
-    "DAP": {
-        "ATCC 29213": (0.12, 1),
-    },
-    "DOX": {
-        "ATCC 25922": (0.5, 2),
-        "ATCC 29213": (0.12, 0.5),
-    },
-    "ETP": {
-        "ATCC 25922": (0.004, 0.015),
-        "ATCC 27853": (2, 8),
-        "ATCC 29213": (0.06, 0.25),
-    },
-    "FOX": {
-        "ATCC 25922": (2, 8),
-        "ATCC 29213": (1, 4),
-    },
-    "LZD": {
-        "ATCC 29213": (1, 4),
-    },
-    "LEV": {
-        "ATCC 25922": (0.008, 0.06),
-        "ATCC 27853": (0.5, 4),
-        "ATCC 29213": (0.06, 0.5),
-    },
-    "MEM": {
-        "ATCC 25922": (0.008, 0.06),
-        "ATCC 27853": (0.12, 1),
-        "ATCC 29213": (0.03, 0.12),
-        "ATCC BAA 1705": (8, 64),
-        "NCTC 13304": (32, 128),
-    },
-    "MIN": {
-        "ATCC 25922": (0.25, 1),
-        "ATCC 29213": (0.06, 0.5),
-    },
-    "NIT": {
-        "ATCC 25922": (4, 16),
-        "ATCC 29213": (8, 32),
-    },
-    "OXA": {
-        "ATCC 29213": (0.12, 0.5),
-    },
-    "VAN": {
-        "ATCC 29213": (0.5, 2),
-    },
-    "AMP-SUB": {
-        "ATCC 25922": (2, 8),
-        "ATCC 700603": (8, 32),
-    },
-    "AMX-CLA": {
-        "ATCC 25922": (2, 8),
-        "ATCC 29213": (0.12, 0.5),
-        "ATCC 700603": (4, 16),
-    },
-    "C-T": {
-        "ATCC 25922": (0.12, 0.5),
-        "ATCC 27853": (0.25, 1),
-        "ATCC 29213": (16, 64),
-        "ATCC 700603": (0.5, 2),
-    },
-    "CAZ-AVI": {
-        "ATCC 25922": (0.06, 0.5),
-        "ATCC 27853": (0.5, 4),
-        "ATCC 29213": (4, 16),
-        "ATCC 700603": (0.25, 2),
-        "ATCC BAA 1705": (0.25, 2),
-    },
-    "PIP-TAZ": {
-        "ATCC 25922": (1, 8),
-        "ATCC 27853": (1, 8),
-        "ATCC 29213": (0.25, 2),
-        "ATCC 700603": (8, 32),
-    },
-    "TMP-SMX": {
-        "ATCC 25922": (0, 0.5),
-        "ATCC 27853": (8, 32),
-        "ATCC 29213": (0, 0.5),
-    },
-    "SUL-DUR": {
-        "NCTC 13304": (0.5, 2),
-    },
-}
+# Plate layouts, breakpoints, drug names and QC ranges: see panels/README.md
+DRUGS, _ = panels.load_drugs()
+ABX_QC_RANGES = panels.load_qc_ranges(known_drugs=DRUGS)
+PANELS = panels.load_panels(known_drugs=DRUGS)
 
 def normalize_mic_value(s):
     """Normalize a MIC value string for comparison.
@@ -650,13 +168,12 @@ def load_mic_calls(csv_path, input_path, column_labels, skip_testgrp_filter=Fals
     return mic_cells, metadata, gt_cells
 
 
-def load_mic_calls_acin_supp(csv_path, input_path, column_labels, skip_testgrp_filter=False):
+def load_mic_calls_by_row(csv_path, input_path, column_labels, skip_testgrp_filter=False):
     """
-    Load MIC calls for ACIN Supp Panel.
-
-    The panel has 3 MEM rows at row indices 0, 2, and 4 (rows A, C, E).
+    Load MIC calls for a panel with several isolates on one plate, one per row
+    ("several_isolates" in the panel file; ACIN Supp has MEM in rows A, C and E).
     The filename contains 'PosXX-PosYY' giving the consecutive run positions;
-    the i-th position (in ascending order) maps to the i-th MEM row.
+    the i-th position (in ascending order) maps to the i-th drug row.
 
     Returns (mic_cells, metadata, gt_cells).
     """
@@ -683,8 +200,10 @@ def load_mic_calls_acin_supp(csv_path, input_path, column_labels, skip_testgrp_f
 
     print(f"Parsed filename: Run={run_number}, Positions={pos_numbers}")
 
-    # MEM rows in ACIN_SUPP_PANEL are at row indices 0, 2, 4
-    mem_row_indices = [0, 2, 4]
+    drug_rows = {r: text.split()[0] for labels in column_labels.values()
+                 for r, text in enumerate(labels) if text.strip() not in ('', 'GC', 'NC')}
+    mem_row_indices = sorted(drug_rows)
+    drug = drug_rows[mem_row_indices[0]]
 
     df = read_table(csv_path)
 
@@ -706,7 +225,7 @@ def load_mic_calls_acin_supp(csv_path, input_path, column_labels, skip_testgrp_f
         if not skip_testgrp_filter and 'TESTGRP' in filtered.columns:
             filtered = filtered[filtered['TESTGRP'] == 'MIC']
 
-        print(f"  Pos={pos_number} -> MEM row index {row_idx}, {len(filtered)} test results")
+        print(f"  Pos={pos_number} -> {drug} row index {row_idx}, {len(filtered)} test results")
 
         # Collect SPECID for this replicate
         if not filtered.empty and 'SPECID' in filtered.columns:
@@ -766,7 +285,7 @@ def load_mic_calls_acin_supp(csv_path, input_path, column_labels, skip_testgrp_f
             groups.setdefault(specid, []).append(mem_num)
         specid_parts = []
         for specid, mems in groups.items():
-            mem_str = "/".join(f"MEM{n}" for n in mems)
+            mem_str = "/".join(f"{drug}{n}" for n in mems)
             specid_parts.append(f"{mem_str}: {specid}")
         metadata['SPECID'] = "  ".join(specid_parts)
 
@@ -944,6 +463,9 @@ def mic_call_text(column_labels, mic_cells, gt_cells=None):
 
 def panel_family(name):
     """Organism family from a panel name or image file name."""
+    panel = panels.find_panel(name, PANELS)
+    if panel:
+        return panel['family']
     up = (name or '').upper()
     if 'STA' in up.replace('STATUS', ''):
         return 'Staph'
@@ -1435,10 +957,11 @@ def get_csv_match(df, image_path):
         # Some runs name plate photos without the panel ("Run010 Pos006 Isolate
         # 114.jpg"). With a single panel at this run + position there is only one
         # plate it can be; with several, the photo is ambiguous and left unmatched.
-        panels = [str(p) for p in filtered['PANELNAME'].unique()]
-        if len(panels) != 1 or re.search(r'Panel|_STA|ENT|PSEU|ACIN', filename, re.IGNORECASE):
+        found = [str(p) for p in filtered['PANELNAME'].unique()]
+        if len(found) != 1 or panels.find_panel(filename, PANELS) \
+                or re.search(r'Panel|_STA|ENT|PSEU|ACIN', filename, re.IGNORECASE):
             return None
-        panel_match = panels[0]
+        panel_match = found[0]
 
     filtered = filtered[filtered['PANELNAME'] == panel_match]
     if 'TESTGRP' in filtered.columns:
@@ -1560,17 +1083,14 @@ def extract_qc_strain(filename):
     # Normalize hyphens to spaces so "ATCC-25922" matches "ATCC 25922", etc.
     normalized = filename.replace('-', ' ')
     # Check longer/compound names first to avoid partial matches
-    known_strains = [
-        "ATCC BAA 1705", "ATCC 700603", "ATCC 29213",
-        "ATCC 27853", "ATCC 25922", "NCTC 13304",
-    ]
+    known_strains = sorted({s for r in ABX_QC_RANGES.values() for s in r}, key=lambda s: (-len(s), s))
     for strain in known_strains:
         if strain in normalized:
             return strain
     return None
 
 
-def draw_qc_ranges(draw, points, column_labels, qc_strain, panel_key):
+def draw_qc_ranges(draw, points, column_labels, qc_strain, panel):
     """
     Draw orange dashed lines marking expected QC ranges for each antibiotic.
 
@@ -1584,28 +1104,11 @@ def draw_qc_ranges(draw, points, column_labels, qc_strain, panel_key):
       (descending) whose MIC value is >= lower_val. If lower_val is 0 or below the
       grid's lowest MIC, the line is drawn below the lowest cell.
 
-    Line orientation is defined per panel via panel_key (not auto-detected):
+    Line orientation is defined in the panel file (not auto-detected):
       horizontal=True  -> lines are horizontal (top/bottom edges of cells).
       horizontal=False -> lines are vertical (left/right edges of cells).
     """
-    # Per-panel orientation: (horizontal)
-    #   True  = higher MIC is at a lower column index (same-row antibiotics, e.g. ENT Panel 1_v2)
-    #   False = higher MIC is at a lower row index (same-column antibiotics, e.g. Ent Panel 2_v3, STA_)
-    PANEL_QC_LAYOUT = {
-        "ACIN Panel":     (False),
-        "ACIN Supp Panel":     (False),
-        "Ent Panel 2_v3": (True),
-        "ENT Panel 2_v4": (True),
-        "PSEU Panel":     (False),
-        "STA_":           (True),
-        "ENT Supp":       (False),
-        "ENT Panel 1_v2": (False),
-        "ENT Panel 1 Phase 2": (False),
-    }
-    layout = PANEL_QC_LAYOUT.get(panel_key)
-    if layout is None:
-        return
-    horizontal = layout
+    horizontal = panel['down']
 
     from collections import defaultdict as _dd
     red_orange = (255, 80, 0)
@@ -1710,7 +1213,7 @@ def draw_qc_ranges(draw, points, column_labels, qc_strain, panel_key):
                             draw.line([points[r][c], points[r][c + 1]], fill=orange, width=2)
                             draw.line([points[r + 1][c], points[r + 1][c + 1]], fill=orange, width=2)
 
-def draw_panel_breakpoints(draw, points, column_labels, panel_key, organism, is_qc):
+def draw_panel_breakpoints(draw, points, column_labels, panel, organism, is_qc):
     """
     Draw red and yellow dashed breakpoint lines for all antibiotics in the given panel.
 
@@ -1723,13 +1226,12 @@ def draw_panel_breakpoints(draw, points, column_labels, panel_key, organism, is_
       - lower_val below the lowest MIC on the panel → yellow line drawn at the
         low-MIC extreme edge (below/right of the lowest MIC cell).
 
-    Reads thresholds from PANEL_BREAKPOINTS. Skips all drawing when is_qc is True.
+    Reads thresholds from the panel file. Skips all drawing when is_qc is True.
     """
-    if is_qc or panel_key not in PANEL_BREAKPOINTS:
+    if is_qc:
         return
 
-    panel = PANEL_BREAKPOINTS[panel_key]
-    horizontal = (panel["orientation"] == "horizontal")
+    horizontal = panel['down']
 
     # Regex to extract numeric MIC from a normalized label string such as
     # "CAZ 8", "CAZ<=4", "CIP 0.25".
@@ -1749,7 +1251,7 @@ def draw_panel_breakpoints(draw, points, column_labels, panel_key, organism, is_
                         pass
         return cells
 
-    for ab_name, spec in panel["antibiotics"].items():
+    for ab_name, spec in panel['breakpoints'].items():
         # Resolve organism-conditional rules.
         if isinstance(spec, list):
             resolved = None
@@ -2336,15 +1838,13 @@ def draw_grid_and_labels(img_pil, row_positions, col_positions, row_spacing, col
                         outline=manual_outline_color
                     )
 
-    # Add labels if filename contains "Ent Panel 2_v3" or "ENT Panel 2_v4"
+    # Add the panel's labels, chosen by the panel name in the file name
     filename = os.path.basename(input_path)
     is_qc = "ATCC" in filename or "NCTC" in filename
-    if "Ent Panel 2_v3" in filename or "ENT Panel 2_v4" in filename:
+    panel = panels.find_panel(filename, PANELS)
+    if panel:
         print("Adding antibiotic labels to grid...")
-
-        ent_panel_2_key = "ENT Panel 2_v4" if "ENT Panel 2_v4" in filename else "Ent Panel 2_v3"
-        column_labels = (ENT_PANEL_Phase2_2V4_LABELS if ent_panel_2_key == "ENT Panel 2_v4"
-                          else ENT_PANEL_2V3_LABELS)
+        column_labels = panel['labels']
 
         try:
             font = ImageFont.truetype("arialbd.ttf", 16)
@@ -2516,1099 +2016,15 @@ def draw_grid_and_labels(img_pil, row_positions, col_positions, row_spacing, col
                 draw.line([tr, br], fill=group_border_color, width=group_border_width)
 
         organism = (metadata or {}).get('ORGANISM', '')
-        draw_panel_breakpoints(draw, points, column_labels, ent_panel_2_key, organism, is_qc)
-
-    # Add labels if filename contains "PSEU Panel"
-    filename = os.path.basename(input_path)
-    if "PSEU Panel" in filename:
-        print("Adding antibiotic labels to grid...")
-    
-        column_labels = PSEU_PANEL_LABELS
-
-        try:
-            font = ImageFont.truetype("arialbd.ttf", 16)
-        except:
-            try:
-                font = ImageFont.truetype("arial.ttf", 16)
-            except:
-                font = ImageFont.load_default()
-
-        overlay = Image.new('RGBA', img_pil.size, (255, 255, 255, 0))
-        overlay_draw = ImageDraw.Draw(overlay)
-
-        cells_with_labels = set()
-        actual_rows = len(row_pos)
-        actual_cols = len(col_pos)
-
-        # Draw label backgrounds
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                cells_with_labels.add((row_idx, col_idx))
-
-                bbox = overlay_draw.textbbox((0, 0), label_text, font=font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Gray mask for cells without labels
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    tl = points[row_idx][col_idx]
-                    tr = points[row_idx][col_idx + 1]
-                    bl = points[row_idx + 1][col_idx]
-                    br = points[row_idx + 1][col_idx + 1]
-                    overlay_draw.polygon(
-                        [tl, tr, br, bl],
-                        fill=(128, 128, 128, 180)
-                    )
-
-        # Position label backgrounds
-        row_labels_list = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
-        try:
-            position_font = ImageFont.truetype("arialbd.ttf", 14)
-        except:
-            try:
-                position_font = ImageFont.truetype("arial.ttf", 14)
-            except:
-                position_font = ImageFont.load_default()
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = overlay_draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Composite overlay
-        img_pil = img_pil.convert('RGBA')
-        img_pil = Image.alpha_composite(img_pil, overlay)
-        img_pil = img_pil.convert('RGB')
-
-        # Draw text on top
-        draw = ImageDraw.Draw(img_pil)
-
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-                draw.text((text_x, text_y), label_text, fill=(255, 255, 255), font=font)
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                draw.text((text_x, text_y), position_label, fill=(255, 255, 255), font=position_font)
-
-        # Draw thick borders around antibiotic groups
-        # Build a map of (row_idx, col_idx) -> antibiotic name
-        cell_to_antibiotic = {}
-        for col_idx, labels in column_labels.items():
-            for row_idx, label_text in enumerate(labels):
-                if not label_text or label_text in ('GC', 'NC'):
-                    continue
-                # Extract antibiotic name (everything before the first number/operator)
-                match = re.match(r'^(.+?)\s+[\d<>=]', label_text)
-                if match:
-                    cell_to_antibiotic[(row_idx, col_idx)] = match.group(1)
-
-        group_border_color = (0, 0, 255)  
-        group_border_width = 10
-
-        for (row_idx, col_idx), antibiotic in cell_to_antibiotic.items():
-            # Get rotated corners of this cell
-            tl = points[row_idx][col_idx]
-            tr = points[row_idx][col_idx + 1]
-            bl = points[row_idx + 1][col_idx]
-            br = points[row_idx + 1][col_idx + 1]
-
-            # Check each edge - draw thick border if neighbor is different group
-            # Top edge
-            neighbor_above = cell_to_antibiotic.get((row_idx - 1, col_idx))
-            if neighbor_above != antibiotic:
-                draw.line([tl, tr], fill=group_border_color, width=group_border_width)
-
-            # Bottom edge
-            neighbor_below = cell_to_antibiotic.get((row_idx + 1, col_idx))
-            if neighbor_below != antibiotic:
-                draw.line([bl, br], fill=group_border_color, width=group_border_width)
-
-            # Left edge
-            neighbor_left = cell_to_antibiotic.get((row_idx, col_idx - 1))
-            if neighbor_left != antibiotic:
-                draw.line([tl, bl], fill=group_border_color, width=group_border_width)
-
-            # Right edge
-            neighbor_right = cell_to_antibiotic.get((row_idx, col_idx + 1))
-            if neighbor_right != antibiotic:
-                draw.line([tr, br], fill=group_border_color, width=group_border_width)
-
-
-        organism = (metadata or {}).get('ORGANISM', '')
-        draw_panel_breakpoints(draw, points, column_labels, "PSEU Panel", organism, is_qc)
-
-# Add labels if filename contains "STA Panel"
-    filename = os.path.basename(input_path)
-    if "STA_" in filename:
-        print("Adding antibiotic labels to grid...")
-    
-        column_labels = STA_v2_PANEL_LABELS
-
-        try:
-            font = ImageFont.truetype("arialbd.ttf", 16)
-        except:
-            try:
-                font = ImageFont.truetype("arial.ttf", 16)
-            except:
-                font = ImageFont.load_default()
-
-        overlay = Image.new('RGBA', img_pil.size, (255, 255, 255, 0))
-        overlay_draw = ImageDraw.Draw(overlay)
-
-        cells_with_labels = set()
-        actual_rows = len(row_pos)
-        actual_cols = len(col_pos)
-
-        # Draw label backgrounds
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                cells_with_labels.add((row_idx, col_idx))
-
-                bbox = overlay_draw.textbbox((0, 0), label_text, font=font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Gray mask for cells without labels
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    tl = points[row_idx][col_idx]
-                    tr = points[row_idx][col_idx + 1]
-                    bl = points[row_idx + 1][col_idx]
-                    br = points[row_idx + 1][col_idx + 1]
-                    overlay_draw.polygon(
-                        [tl, tr, br, bl],
-                        fill=(128, 128, 128, 180)
-                    )
-
-        # Position label backgrounds
-        row_labels_list = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
-        try:
-            position_font = ImageFont.truetype("arialbd.ttf", 14)
-        except:
-            try:
-                position_font = ImageFont.truetype("arial.ttf", 14)
-            except:
-                position_font = ImageFont.load_default()
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = overlay_draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Composite overlay
-        img_pil = img_pil.convert('RGBA')
-        img_pil = Image.alpha_composite(img_pil, overlay)
-        img_pil = img_pil.convert('RGB')
-
-        # Draw text on top
-        draw = ImageDraw.Draw(img_pil)
-
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-                draw.text((text_x, text_y), label_text, fill=(255, 255, 255), font=font)
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                draw.text((text_x, text_y), position_label, fill=(255, 255, 255), font=position_font)
-
-        # Draw thick borders around antibiotic groups
-        # Build a map of (row_idx, col_idx) -> antibiotic name
-        cell_to_antibiotic = {}
-        for col_idx, labels in column_labels.items():
-            for row_idx, label_text in enumerate(labels):
-                if not label_text or label_text in ('GC', 'NC'):
-                    continue
-                # Extract antibiotic name (everything before the first number/operator)
-                match = re.match(r'^(.+?)\s+[\d<>=]', label_text)
-                if match:
-                    cell_to_antibiotic[(row_idx, col_idx)] = match.group(1)
-
-        group_border_color = (0, 0, 255)  
-        group_border_width = 10
-
-        for (row_idx, col_idx), antibiotic in cell_to_antibiotic.items():
-            # Get rotated corners of this cell
-            tl = points[row_idx][col_idx]
-            tr = points[row_idx][col_idx + 1]
-            bl = points[row_idx + 1][col_idx]
-            br = points[row_idx + 1][col_idx + 1]
-
-            # Check each edge - draw thick border if neighbor is different group
-            # Top edge
-            neighbor_above = cell_to_antibiotic.get((row_idx - 1, col_idx))
-            if neighbor_above != antibiotic:
-                draw.line([tl, tr], fill=group_border_color, width=group_border_width)
-
-            # Bottom edge
-            neighbor_below = cell_to_antibiotic.get((row_idx + 1, col_idx))
-            if neighbor_below != antibiotic:
-                draw.line([bl, br], fill=group_border_color, width=group_border_width)
-
-            # Left edge
-            neighbor_left = cell_to_antibiotic.get((row_idx, col_idx - 1))
-            if neighbor_left != antibiotic:
-                draw.line([tl, bl], fill=group_border_color, width=group_border_width)
-
-            # Right edge
-            neighbor_right = cell_to_antibiotic.get((row_idx, col_idx + 1))
-            if neighbor_right != antibiotic:
-                draw.line([tr, br], fill=group_border_color, width=group_border_width)
-
-
-        organism = (metadata or {}).get('ORGANISM', '')
-        draw_panel_breakpoints(draw, points, column_labels, "STA_", organism, is_qc)
-
-    # Add labels if filename contains "ENT Supp"
-    filename = os.path.basename(input_path)
-    if "ENT Supp" in filename:
-        print("Adding antibiotic labels to grid...")
-
-        column_labels = ENT_SUPP_PANEL_LABELS
-
-        try:
-            font = ImageFont.truetype("arialbd.ttf", 16)
-        except:
-            try:
-                font = ImageFont.truetype("arial.ttf", 16)
-            except:
-                font = ImageFont.load_default()
-
-        overlay = Image.new('RGBA', img_pil.size, (255, 255, 255, 0))
-        overlay_draw = ImageDraw.Draw(overlay)
-
-        cells_with_labels = set()
-        actual_rows = len(row_pos)
-        actual_cols = len(col_pos)
-
-        # Draw label backgrounds
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                cells_with_labels.add((row_idx, col_idx))
-
-                bbox = overlay_draw.textbbox((0, 0), label_text, font=font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Gray mask for cells without labels
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    tl = points[row_idx][col_idx]
-                    tr = points[row_idx][col_idx + 1]
-                    bl = points[row_idx + 1][col_idx]
-                    br = points[row_idx + 1][col_idx + 1]
-                    overlay_draw.polygon(
-                        [tl, tr, br, bl],
-                        fill=(128, 128, 128, 180)
-                    )
-
-        # Position label backgrounds
-        row_labels_list = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
-        try:
-            position_font = ImageFont.truetype("arialbd.ttf", 14)
-        except:
-            try:
-                position_font = ImageFont.truetype("arial.ttf", 14)
-            except:
-                position_font = ImageFont.load_default()
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = overlay_draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Composite overlay
-        img_pil = img_pil.convert('RGBA')
-        img_pil = Image.alpha_composite(img_pil, overlay)
-        img_pil = img_pil.convert('RGB')
-
-        # Draw text on top
-        draw = ImageDraw.Draw(img_pil)
-
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-                draw.text((text_x, text_y), label_text, fill=(255, 255, 255), font=font)
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                draw.text((text_x, text_y), position_label, fill=(255, 255, 255), font=position_font)
-
-        # Draw thick borders around antibiotic groups
-        # Build a map of (row_idx, col_idx) -> antibiotic name
-        cell_to_antibiotic = {}
-        for col_idx, labels in column_labels.items():
-            for row_idx, label_text in enumerate(labels):
-                if not label_text or label_text in ('GC', 'NC'):
-                    continue
-                # Extract antibiotic name (everything before the first number/operator)
-                match = re.match(r'^(.+?)\s+[\d<>=]', label_text)
-                if match:
-                    cell_to_antibiotic[(row_idx, col_idx)] = match.group(1)
-
-        group_border_color = (0, 0, 255)
-        group_border_width = 10
-
-        for (row_idx, col_idx), antibiotic in cell_to_antibiotic.items():
-            # Get rotated corners of this cell
-            tl = points[row_idx][col_idx]
-            tr = points[row_idx][col_idx + 1]
-            bl = points[row_idx + 1][col_idx]
-            br = points[row_idx + 1][col_idx + 1]
-
-            # Check each edge - draw thick border if neighbor is different group
-            # Top edge
-            neighbor_above = cell_to_antibiotic.get((row_idx - 1, col_idx))
-            if neighbor_above != antibiotic:
-                draw.line([tl, tr], fill=group_border_color, width=group_border_width)
-
-            # Bottom edge
-            neighbor_below = cell_to_antibiotic.get((row_idx + 1, col_idx))
-            if neighbor_below != antibiotic:
-                draw.line([bl, br], fill=group_border_color, width=group_border_width)
-
-            # Left edge
-            neighbor_left = cell_to_antibiotic.get((row_idx, col_idx - 1))
-            if neighbor_left != antibiotic:
-                draw.line([tl, bl], fill=group_border_color, width=group_border_width)
-
-            # Right edge
-            neighbor_right = cell_to_antibiotic.get((row_idx, col_idx + 1))
-            if neighbor_right != antibiotic:
-                draw.line([tr, br], fill=group_border_color, width=group_border_width)
-
-        organism = (metadata or {}).get('ORGANISM', '')
-        draw_panel_breakpoints(draw, points, column_labels, "ENT Supp", organism, is_qc)
-
-    # Add labels if filename contains "ENT Panel 1_v2", "Entero Panel 1", or "Ent_1_Phase_2"
-    if ("ENT Panel 1_v2" in filename or "Entero Panel 1" in filename
-            or "Ent_1_Phase_2" in filename):
-        print("Adding antibiotic labels to grid...")
-
-        ent_panel_1_key = "ENT Panel 1_v2" if "ENT Panel 1_v2" in filename else "ENT Panel 1 Phase 2"
-        column_labels = (ENT_PANEL_1v2_LABELS if ent_panel_1_key == "ENT Panel 1_v2"
-                          else ENT_PANEL_Phase2_1_LABELS)
-
-        try:
-            font = ImageFont.truetype("arialbd.ttf", 16)
-        except:
-            try:
-                font = ImageFont.truetype("arial.ttf", 16)
-            except:
-                font = ImageFont.load_default()
-
-        overlay = Image.new('RGBA', img_pil.size, (255, 255, 255, 0))
-        overlay_draw = ImageDraw.Draw(overlay)
-
-        cells_with_labels = set()
-        actual_rows = len(row_pos)
-        actual_cols = len(col_pos)
-
-        # Draw label backgrounds
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                cells_with_labels.add((row_idx, col_idx))
-
-                bbox = overlay_draw.textbbox((0, 0), label_text, font=font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Gray mask for cells without labels
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    tl = points[row_idx][col_idx]
-                    tr = points[row_idx][col_idx + 1]
-                    bl = points[row_idx + 1][col_idx]
-                    br = points[row_idx + 1][col_idx + 1]
-                    overlay_draw.polygon(
-                        [tl, tr, br, bl],
-                        fill=(128, 128, 128, 180)
-                    )
-
-        # Position label backgrounds
-        row_labels_list = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
-        try:
-            position_font = ImageFont.truetype("arialbd.ttf", 14)
-        except:
-            try:
-                position_font = ImageFont.truetype("arial.ttf", 14)
-            except:
-                position_font = ImageFont.load_default()
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = overlay_draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Composite overlay
-        img_pil = img_pil.convert('RGBA')
-        img_pil = Image.alpha_composite(img_pil, overlay)
-        img_pil = img_pil.convert('RGB')
-
-        # Draw text on top
-        draw = ImageDraw.Draw(img_pil)
-
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-                draw.text((text_x, text_y), label_text, fill=(255, 255, 255), font=font)
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                draw.text((text_x, text_y), position_label, fill=(255, 255, 255), font=position_font)
-
-        # Draw thick borders around antibiotic groups
-        # Build a map of (row_idx, col_idx) -> antibiotic name
-        cell_to_antibiotic = {}
-        for col_idx, labels in column_labels.items():
-            for row_idx, label_text in enumerate(labels):
-                if not label_text or label_text in ('GC', 'NC'):
-                    continue
-                # Extract antibiotic name (everything before the first number/operator)
-                match = re.match(r'^(.+?)\s+[\d<>=]', label_text)
-                if match:
-                    cell_to_antibiotic[(row_idx, col_idx)] = match.group(1)
-
-        group_border_color = (0, 0, 255)
-        group_border_width = 10
-
-        for (row_idx, col_idx), antibiotic in cell_to_antibiotic.items():
-            # Get rotated corners of this cell
-            tl = points[row_idx][col_idx]
-            tr = points[row_idx][col_idx + 1]
-            bl = points[row_idx + 1][col_idx]
-            br = points[row_idx + 1][col_idx + 1]
-
-            # Check each edge - draw thick border if neighbor is different group
-            # Top edge
-            neighbor_above = cell_to_antibiotic.get((row_idx - 1, col_idx))
-            if neighbor_above != antibiotic:
-                draw.line([tl, tr], fill=group_border_color, width=group_border_width)
-
-            # Bottom edge
-            neighbor_below = cell_to_antibiotic.get((row_idx + 1, col_idx))
-            if neighbor_below != antibiotic:
-                draw.line([bl, br], fill=group_border_color, width=group_border_width)
-
-            # Left edge
-            neighbor_left = cell_to_antibiotic.get((row_idx, col_idx - 1))
-            if neighbor_left != antibiotic:
-                draw.line([tl, bl], fill=group_border_color, width=group_border_width)
-
-            # Right edge
-            neighbor_right = cell_to_antibiotic.get((row_idx, col_idx + 1))
-            if neighbor_right != antibiotic:
-                draw.line([tr, br], fill=group_border_color, width=group_border_width)
-
-        organism = (metadata or {}).get('ORGANISM', '')
-        draw_panel_breakpoints(draw, points, column_labels, ent_panel_1_key, organism, is_qc)
-
-    # Add labels if filename contains "ACIN Supp Panel"
-    if "ACIN Supp Panel" in filename:
-        print("Adding antibiotic labels to grid...")
-
-        column_labels = ACIN_SUPP_PANEL_LABELS 
-
-        try:
-            font = ImageFont.truetype("arialbd.ttf", 16)
-        except:
-            try:
-                font = ImageFont.truetype("arial.ttf", 16)
-            except:
-                font = ImageFont.load_default()
-
-        overlay = Image.new('RGBA', img_pil.size, (255, 255, 255, 0))
-        overlay_draw = ImageDraw.Draw(overlay)
-
-        cells_with_labels = set()
-        actual_rows = len(row_pos)
-        actual_cols = len(col_pos)
-
-        # Draw label backgrounds
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                cells_with_labels.add((row_idx, col_idx))
-
-                bbox = overlay_draw.textbbox((0, 0), label_text, font=font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Gray mask for cells without labels
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    tl = points[row_idx][col_idx]
-                    tr = points[row_idx][col_idx + 1]
-                    bl = points[row_idx + 1][col_idx]
-                    br = points[row_idx + 1][col_idx + 1]
-                    overlay_draw.polygon(
-                        [tl, tr, br, bl],
-                        fill=(128, 128, 128, 180)
-                    )
-
-        # Position label backgrounds
-        row_labels_list = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
-        try:
-            position_font = ImageFont.truetype("arialbd.ttf", 14)
-        except:
-            try:
-                position_font = ImageFont.truetype("arial.ttf", 14)
-            except:
-                position_font = ImageFont.load_default()
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = overlay_draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Composite overlay
-        img_pil = img_pil.convert('RGBA')
-        img_pil = Image.alpha_composite(img_pil, overlay)
-        img_pil = img_pil.convert('RGB')
-
-        # Draw text on top
-        draw = ImageDraw.Draw(img_pil)
-
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-                draw.text((text_x, text_y), label_text, fill=(255, 255, 255), font=font)
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                draw.text((text_x, text_y), position_label, fill=(255, 255, 255), font=position_font)
-
-        # Draw thick borders around antibiotic groups
-        # Build a map of (row_idx, col_idx) -> antibiotic name
-        cell_to_antibiotic = {}
-        for col_idx, labels in column_labels.items():
-            for row_idx, label_text in enumerate(labels):
-                if not label_text or label_text in ('GC', 'NC'):
-                    continue
-                # Extract antibiotic name (everything before the first number/operator)
-                match = re.match(r'^(.+?)\s+[\d<>=]', label_text)
-                if match:
-                    cell_to_antibiotic[(row_idx, col_idx)] = match.group(1)
-
-        group_border_color = (0, 0, 255)
-        group_border_width = 10
-
-        for (row_idx, col_idx), antibiotic in cell_to_antibiotic.items():
-            tl = points[row_idx][col_idx]
-            tr = points[row_idx][col_idx + 1]
-            bl = points[row_idx + 1][col_idx]
-            br = points[row_idx + 1][col_idx + 1]
-
-            neighbor_above = cell_to_antibiotic.get((row_idx - 1, col_idx))
-            if neighbor_above != antibiotic:
-                draw.line([tl, tr], fill=group_border_color, width=group_border_width)
-
-            neighbor_below = cell_to_antibiotic.get((row_idx + 1, col_idx))
-            if neighbor_below != antibiotic:
-                draw.line([bl, br], fill=group_border_color, width=group_border_width)
-
-            neighbor_left = cell_to_antibiotic.get((row_idx, col_idx - 1))
-            if neighbor_left != antibiotic:
-                draw.line([tl, bl], fill=group_border_color, width=group_border_width)
-
-            neighbor_right = cell_to_antibiotic.get((row_idx, col_idx + 1))
-            if neighbor_right != antibiotic:
-                draw.line([tr, br], fill=group_border_color, width=group_border_width)
-
-        organism = (metadata or {}).get('ORGANISM', '')
-        draw_panel_breakpoints(draw, points, column_labels, "ACIN Supp Panel", organism, is_qc)
-
-    # Add labels if filename contains "ACIN Panel" (but not Supp)
-    if "ACIN Panel" in filename and "ACIN Supp" not in filename:
-        print("Adding antibiotic labels to grid...")
-
-        column_labels = ACIN_PANEL_LABELS
-
-        try:
-            font = ImageFont.truetype("arialbd.ttf", 16)
-        except:
-            try:
-                font = ImageFont.truetype("arial.ttf", 16)
-            except:
-                font = ImageFont.load_default()
-
-        overlay = Image.new('RGBA', img_pil.size, (255, 255, 255, 0))
-        overlay_draw = ImageDraw.Draw(overlay)
-
-        cells_with_labels = set()
-        actual_rows = len(row_pos)
-        actual_cols = len(col_pos)
-
-        # Draw label backgrounds
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                cells_with_labels.add((row_idx, col_idx))
-
-                bbox = overlay_draw.textbbox((0, 0), label_text, font=font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Gray mask for cells without labels
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    tl = points[row_idx][col_idx]
-                    tr = points[row_idx][col_idx + 1]
-                    bl = points[row_idx + 1][col_idx]
-                    br = points[row_idx + 1][col_idx + 1]
-                    overlay_draw.polygon(
-                        [tl, tr, br, bl],
-                        fill=(128, 128, 128, 180)
-                    )
-
-        # Position label backgrounds
-        row_labels_list = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
-        try:
-            position_font = ImageFont.truetype("arialbd.ttf", 14)
-        except:
-            try:
-                position_font = ImageFont.truetype("arial.ttf", 14)
-            except:
-                position_font = ImageFont.load_default()
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = overlay_draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                bg_padding = 2
-                overlay_draw.rectangle(
-                    [text_x - bg_padding, text_y - bg_padding,
-                     text_x + text_width + bg_padding, text_y + text_height + bg_padding],
-                    fill=(0, 0, 0, 200)
-                )
-
-        # Composite overlay
-        img_pil = img_pil.convert('RGBA')
-        img_pil = Image.alpha_composite(img_pil, overlay)
-        img_pil = img_pil.convert('RGB')
-
-        # Draw text on top
-        draw = ImageDraw.Draw(img_pil)
-
-        for col_idx, labels in column_labels.items():
-            if col_idx >= actual_cols:
-                continue
-            for row_idx in range(min(actual_rows, len(labels))):
-                label_text = labels[row_idx]
-                if not label_text:
-                    continue
-
-                # Use rotated top-left corner of cell
-                tl = points[row_idx][col_idx]
-                padding = 3
-                text_x = tl[0] + padding
-                text_y = tl[1] + padding
-                draw.text((text_x, text_y), label_text, fill=(255, 255, 255), font=font)
-
-        for row_idx in range(actual_rows):
-            for col_idx in range(actual_cols):
-                if (row_idx, col_idx) not in cells_with_labels:
-                    continue
-                position_label = f"{row_labels_list[row_idx]}{col_idx + 1}"
-                bbox = draw.textbbox((0, 0), position_label, font=position_font)
-                text_width = bbox[2] - bbox[0]
-                text_height = bbox[3] - bbox[1]
-
-                # Use rotated bottom-right corner of cell
-                br = points[row_idx + 1][col_idx + 1]
-                padding = 3
-                text_x = br[0] - text_width - padding
-                text_y = br[1] - text_height - padding
-                draw.text((text_x, text_y), position_label, fill=(255, 255, 255), font=position_font)
-
-        # Draw thick borders around antibiotic groups
-        # Build a map of (row_idx, col_idx) -> antibiotic name
-        cell_to_antibiotic = {}
-        for col_idx, labels in column_labels.items():
-            for row_idx, label_text in enumerate(labels):
-                if not label_text or label_text in ('GC', 'NC'):
-                    continue
-                # Extract antibiotic name (everything before the first number/operator)
-                match = re.match(r'^(.+?)\s+[\d<>=]', label_text)
-                if match:
-                    cell_to_antibiotic[(row_idx, col_idx)] = match.group(1)
-
-        group_border_color = (0, 0, 255)
-        group_border_width = 10
-
-        for (row_idx, col_idx), antibiotic in cell_to_antibiotic.items():
-            tl = points[row_idx][col_idx]
-            tr = points[row_idx][col_idx + 1]
-            bl = points[row_idx + 1][col_idx]
-            br = points[row_idx + 1][col_idx + 1]
-
-            neighbor_above = cell_to_antibiotic.get((row_idx - 1, col_idx))
-            if neighbor_above != antibiotic:
-                draw.line([tl, tr], fill=group_border_color, width=group_border_width)
-
-            neighbor_below = cell_to_antibiotic.get((row_idx + 1, col_idx))
-            if neighbor_below != antibiotic:
-                draw.line([bl, br], fill=group_border_color, width=group_border_width)
-
-            neighbor_left = cell_to_antibiotic.get((row_idx, col_idx - 1))
-            if neighbor_left != antibiotic:
-                draw.line([tl, bl], fill=group_border_color, width=group_border_width)
-
-            neighbor_right = cell_to_antibiotic.get((row_idx, col_idx + 1))
-            if neighbor_right != antibiotic:
-                draw.line([tr, br], fill=group_border_color, width=group_border_width)
-
-        organism = (metadata or {}).get('ORGANISM', '')
-        draw_panel_breakpoints(draw, points, column_labels, "ACIN Panel", organism, is_qc)
+        draw_panel_breakpoints(draw, points, column_labels, panel, organism, is_qc)
 
     # Draw QC range lines (orange dashed) for ATCC/NCTC quality-control images
     if is_qc:
         qc_strain = extract_qc_strain(filename)
         if qc_strain:
-            if "Ent Panel 2_v3" in filename:
-                qc_labels, qc_panel_key = ENT_PANEL_2V3_LABELS, "Ent Panel 2_v3"
-            elif "ENT Panel 2_v4" in filename:
-                qc_labels, qc_panel_key = ENT_PANEL_Phase2_2V4_LABELS, "ENT Panel 2_v4"
-            elif "PSEU Panel" in filename:
-                qc_labels, qc_panel_key = PSEU_PANEL_LABELS, "PSEU Panel"
-            elif "STA_" in filename:
-                qc_labels, qc_panel_key = STA_v2_PANEL_LABELS, "STA_"
-            elif "ENT Supp" in filename:
-                qc_labels, qc_panel_key = ENT_SUPP_PANEL_LABELS, "ENT Supp"
-            elif "ENT Panel 1_v2" in filename:
-                qc_labels, qc_panel_key = ENT_PANEL_1v2_LABELS, "ENT Panel 1_v2"
-            elif "Entero Panel 1" in filename or "Ent_1_Phase_2" in filename:
-                qc_labels, qc_panel_key = ENT_PANEL_Phase2_1_LABELS, "ENT Panel 1 Phase 2"
-            elif "ACIN Supp Panel" in filename:
-                qc_labels, qc_panel_key = ACIN_SUPP_PANEL_LABELS, "ACIN Supp Panel"
-            elif "ACIN Panel" in filename:
-                qc_labels, qc_panel_key = ACIN_PANEL_LABELS, "ACIN Panel"
-            else:
-                qc_labels, qc_panel_key = None, None
-            if qc_labels:
+            if panel:
                 print(f"Drawing QC range lines for strain: {qc_strain}")
-                draw_qc_ranges(draw, points, qc_labels, qc_strain, qc_panel_key)
+                draw_qc_ranges(draw, points, column_labels, qc_strain, panel)
         else:
             print("Warning: ATCC/NCTC image but could not identify strain from filename")
 
@@ -3889,41 +2305,11 @@ def detect_and_grid_circles(input_path, output_path, expected_rows=8, expected_c
     if csv_path:
         filename = os.path.basename(input_path)
         is_qc_load = "ATCC" in filename or "NCTC" in filename
-        if "Ent Panel 2_v3" in filename:
-            column_labels = ENT_PANEL_2V3_LABELS
-            mic_cells, csv_metadata, gt_cells = load_mic_calls(
-                csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-        elif "ENT Panel 2_v4" in filename:
-            column_labels = ENT_PANEL_Phase2_2V4_LABELS
-            mic_cells, csv_metadata, gt_cells = load_mic_calls(
-                csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-        elif "PSEU Panel" in filename:
-            column_labels = PSEU_PANEL_LABELS
-            mic_cells, csv_metadata, gt_cells = load_mic_calls(
-                csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-        elif "STA_" in filename:
-            column_labels = STA_v2_PANEL_LABELS
-            mic_cells, csv_metadata, gt_cells = load_mic_calls(
-                csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-        elif "ENT Supp" in filename:
-            column_labels = ENT_SUPP_PANEL_LABELS
-            mic_cells, csv_metadata, gt_cells = load_mic_calls(
-                csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-        elif "ENT Panel 1_v2" in filename:
-            column_labels = ENT_PANEL_1v2_LABELS
-            mic_cells, csv_metadata, gt_cells = load_mic_calls(
-                csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-        elif "Entero Panel 1" in filename or "Ent_1_Phase_2" in filename:
-            column_labels = ENT_PANEL_Phase2_1_LABELS
-            mic_cells, csv_metadata, gt_cells = load_mic_calls(
-                csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-        elif "ACIN Supp Panel" in filename:
-            column_labels = ACIN_SUPP_PANEL_LABELS
-            mic_cells, csv_metadata, gt_cells = load_mic_calls_acin_supp(
-                csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-        elif "ACIN Panel" in filename:
-            column_labels = ACIN_PANEL_LABELS
-            mic_cells, csv_metadata, gt_cells = load_mic_calls(
+        panel = panels.find_panel(filename, PANELS)
+        if panel:
+            column_labels = panel['labels']
+            load = load_mic_calls_by_row if panel['several_isolates'] else load_mic_calls
+            mic_cells, csv_metadata, gt_cells = load(
                 csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
         else:
             print(f"Warning: No panel label mapping defined for this image filename")
@@ -4396,41 +2782,11 @@ def load_mic_data(csv_path, input_path):
         return mic_cells, gt_cells, column_labels, csv_metadata
     filename = os.path.basename(input_path)
     is_qc_load = "ATCC" in filename or "NCTC" in filename
-    if "Ent Panel 2_v3" in filename:
-        column_labels = ENT_PANEL_2V3_LABELS
-        mic_cells, csv_metadata, gt_cells = load_mic_calls(
-            csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-    elif "ENT Panel 2_v4" in filename:
-        column_labels = ENT_PANEL_Phase2_2V4_LABELS
-        mic_cells, csv_metadata, gt_cells = load_mic_calls(
-            csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-    elif "PSEU Panel" in filename:
-        column_labels = PSEU_PANEL_LABELS
-        mic_cells, csv_metadata, gt_cells = load_mic_calls(
-            csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-    elif "STA_" in filename:
-        column_labels = STA_v2_PANEL_LABELS
-        mic_cells, csv_metadata, gt_cells = load_mic_calls(
-            csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-    elif "ENT Supp" in filename:
-        column_labels = ENT_SUPP_PANEL_LABELS
-        mic_cells, csv_metadata, gt_cells = load_mic_calls(
-            csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-    elif "ENT Panel 1_v2" in filename:
-        column_labels = ENT_PANEL_1v2_LABELS
-        mic_cells, csv_metadata, gt_cells = load_mic_calls(
-            csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-    elif "Entero Panel 1" in filename or "Ent_1_Phase_2" in filename:
-        column_labels = ENT_PANEL_Phase2_1_LABELS
-        mic_cells, csv_metadata, gt_cells = load_mic_calls(
-            csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-    elif "ACIN Supp Panel" in filename:
-        column_labels = ACIN_SUPP_PANEL_LABELS
-        mic_cells, csv_metadata, gt_cells = load_mic_calls_acin_supp(
-            csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
-    elif "ACIN Panel" in filename:
-        column_labels = ACIN_PANEL_LABELS
-        mic_cells, csv_metadata, gt_cells = load_mic_calls(
+    panel = panels.find_panel(filename, PANELS)
+    if panel:
+        column_labels = panel['labels']
+        load = load_mic_calls_by_row if panel['several_isolates'] else load_mic_calls
+        mic_cells, csv_metadata, gt_cells = load(
             csv_path, input_path, column_labels, skip_testgrp_filter=is_qc_load)
     else:
         print(f"Warning: No panel label mapping defined for: {filename}")

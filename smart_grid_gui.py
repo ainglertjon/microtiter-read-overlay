@@ -11,13 +11,22 @@ from tkinter import filedialog, messagebox
 from tkinterdnd2 import TkinterDnD, DND_FILES
 from PIL import Image, ImageTk, ImageOps
 
-from add_smart_grid import (compute_grid, render_final, rotate_point,
-                             detect_flip_by_brightness,
-                             load_csv_df, get_csv_match,
-                             load_mic_data, compute_highest_mic_cells,
-                             draw_grid_and_labels, snap_grid_to_circles,
-                             reformat_mic_csv, analyze_mic_brightness_qc,
-                             mic_call_text, draw_issue_legend)
+import panels
+
+try:
+    from add_smart_grid import (compute_grid, render_final, rotate_point,
+                                 detect_flip_by_brightness,
+                                 load_csv_df, get_csv_match,
+                                 load_mic_data, compute_highest_mic_cells,
+                                 draw_grid_and_labels, snap_grid_to_circles,
+                                 reformat_mic_csv, analyze_mic_brightness_qc,
+                                 mic_call_text, draw_issue_legend)
+except panels.PanelError as e:
+    # Started by double-click there is no console to show the reason
+    _root = tk.Tk()
+    _root.withdraw()
+    messagebox.showerror("Panel file problem", f"{e}\n\nFix the file in the 'panels' folder, then start again.")
+    raise SystemExit(1)
 import worksheet_reader
 import worksheet_review
 

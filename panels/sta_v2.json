@@ -1,0 +1,30 @@
+{
+  "name": "STA_",
+  "file_names": ["STA_"],
+  "worksheet_names": ["STA_v2", "STA_24hr"],
+  "family": "Staph",
+  "mic_decreases": "top to bottom",
+  "plate": {
+    "A": ["DAP 8",         "LZD 64",        "MIN 128",       "MIN 0.5",       "LEV 32",        "LEV 64",        "VAN 64",        "VAN 128",       "OXA 32",        "OXA 0.12",      "CPT 32",        "DOX 8"],
+    "B": ["DAP 4",         "LZD 32",        "MIN 64",        "MIN 0.25",      "LEV 16",        "FOX 32",        "VAN 32",        "",              "OXA 16",        "OXA <=0.06",    "CPT 16",        "DOX 4"],
+    "C": ["DAP 2",         "LZD 16",        "MIN 32",        "MIN 0.12",      "LEV 8",         "FOX 16",        "VAN 16",        "",              "OXA 8",         "TMP-SMX 4",     "CPT 8",         "DOX 2"],
+    "D": ["DAP 1",         "LZD 8",         "MIN 16",        "MIN 0.06",      "LEV 4",         "FOX 8",         "VAN 8",         "NIT 64",        "OXA 4",         "TMP-SMX 2",     "CPT 4",         "DOX 1"],
+    "E": ["DAP 0.5",       "LZD 4",         "MIN 8",         "MIN <=0.03",    "LEV 2",         "FOX 4",         "VAN 4",         "NIT 32",        "OXA 2",         "TMP-SMX 1",     "CPT 2",         "DOX 0.5"],
+    "F": ["DAP 0.25",      "LZD 2",         "MIN 4",         "LEV 0.12",      "LEV 1",         "FOX 2",         "VAN 2",         "NIT 16",        "OXA 1",         "TMP-SMX <=0.5", "CPT 1",         "DOX <=0.25"],
+    "G": ["DAP 0.12",      "LZD 1",         "MIN 2",         "LEV 0.06",      "LEV 0.5",       "FOX <=1",       "VAN 1",         "NIT 8",         "OXA 0.5",       "CPT 0.12",      "CPT 0.5",       "GC"],
+    "H": ["DAP <=0.06",    "LZD <=0.5",     "MIN 1",         "LEV <=0.03",    "LEV 0.25",      "VAN <=0.25",    "VAN 0.5",       "NIT <=4",       "OXA 0.25",      "CPT <=0.06",    "CPT 0.25",      "NC"]
+  },
+  "breakpoints": {
+    "DAP": {"upper": 2, "lower": null},
+    "LZD": {"upper": 8, "lower": 4},
+    "MIN": {"upper": 16, "lower": 4},
+    "LEV": {"upper": 8, "lower": 2, "organisms": ["Staphylococcus aureus"]},
+    "FOX": {"upper": 8, "lower": null, "organisms": ["Staphylococcus aureus", "Staphylococcus lugdunensis"]},
+    "VAN": [{"upper": 16, "lower": 2, "organisms": ["Staphylococcus aureus"]}, {"upper": 32, "lower": 4}],
+    "NIT": {"upper": 128, "lower": 32},
+    "DOX": {"upper": 16, "lower": 4},
+    "OXA": [{"upper": 4, "lower": null, "organisms": ["Staphylococcus aureus", "Staphylococcus lugdunensis"]}, {"upper": 1, "lower": null}],
+    "CPT": {"upper": 8, "lower": 1, "organisms": ["Staphylococcus aureus"]},
+    "TMP-SMX": {"upper": 16, "lower": 2}
+  }
+}

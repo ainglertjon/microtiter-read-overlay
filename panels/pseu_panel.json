@@ -1,0 +1,26 @@
+{
+  "name": "PSEU Panel",
+  "file_names": ["PSEU Panel"],
+  "worksheet_names": ["PSEU Panel"],
+  "family": "Pseudomonas",
+  "mic_decreases": "left to right",
+  "plate": {
+    "A": ["PIP-TAZ 1024",   "PIP-TAZ 512",    "PIP-TAZ 256",    "PIP-TAZ 128",    "PIP-TAZ 64",     "PIP-TAZ 32",     "PIP-TAZ 16",     "PIP-TAZ 8",      "PIP-TAZ 4",      "PIP-TAZ 2",      "PIP-TAZ 1",      "PIP-TAZ <=0.5"],
+    "B": ["C-T 256",        "C-T 128",        "C-T 64",         "C-T 32",         "C-T 16",         "C-T 8",          "C-T 4",          "C-T 2",          "C-T 1",          "C-T 0.5",        "C-T 0.25",       "C-T <=0.12"],
+    "C": ["FEP 512",        "FEP 256",        "FEP 128",        "FEP 64",         "FEP 32",         "FEP 16",         "FEP 8",          "FEP 4",          "FEP 2",          "FEP 1",          "FEP 0.5",        "FEP <=0.25"],
+    "D": ["LEV 32",         "LEV 16",         "LEV 8",          "LEV 4",          "LEV 2",          "LEV 1",          "LEV 0.5",        "LEV 0.25",       "LEV 0.12",       "LEV 0.06",       "LEV 0.03",       "LEV <=0.015"],
+    "E": ["MEM 128",        "MEM 64",         "MEM 32",         "MEM 16",         "MEM 8",          "MEM 4",          "MEM 2",          "MEM 1",          "MEM 0.5",        "MEM 0.25",       "MEM 0.12",       "MEM <=0.06"],
+    "F": ["CAZ-AVI 256",    "CAZ-AVI 128",    "CAZ-AVI 64",     "CAZ-AVI 32",     "CAZ-AVI 16",     "CAZ-AVI 8",      "CAZ-AVI 4",      "CAZ-AVI 2",      "CAZ-AVI 1",      "CAZ-AVI 0.5",    "CAZ-AVI 0.25",   "CAZ-AVI <=0.12"],
+    "G": ["CAZ 64",         "CAZ 32",         "CAZ 16",         "CAZ 8",          "CAZ 4",          "CAZ 2",          "CAZ 1",          "CAZ 0.5",        "CAZ 0.25",       "CAZ 0.12",       "CAZ 0.06",       "GC"],
+    "H": ["",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "NC"]
+  },
+  "breakpoints": {
+    "LEV": {"upper": 4, "lower": 1, "organisms": ["Pseudomonas aeruginosa"]},
+    "PIP-TAZ": {"upper": 64, "lower": 16, "organisms": ["Pseudomonas aeruginosa"]},
+    "C-T": {"upper": 16, "lower": 4, "organisms": ["Pseudomonas aeruginosa"]},
+    "FEP": {"upper": 32, "lower": 8, "organisms": ["Pseudomonas aeruginosa"]},
+    "MEM": {"upper": 8, "lower": 2, "organisms": ["Pseudomonas aeruginosa"]},
+    "CAZ-AVI": {"upper": 16, "lower": null, "organisms": ["Pseudomonas aeruginosa"]},
+    "CAZ": {"upper": 32, "lower": 8, "organisms": ["Pseudomonas aeruginosa"]}
+  }
+}

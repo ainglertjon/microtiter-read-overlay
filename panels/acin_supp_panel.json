@@ -1,0 +1,21 @@
+{
+  "name": "ACIN Supp Panel",
+  "file_names": ["ACIN Supp Panel"],
+  "worksheet_names": ["ACIN Supp Panel"],
+  "family": "Acinetobacter",
+  "mic_decreases": "left to right",
+  "several_isolates": true,
+  "plate": {
+    "A": ["MEM 128",    "MEM 64",     "MEM 32",     "MEM 16",     "MEM 8",      "MEM 4",      "MEM 2",      "MEM 1",      "MEM 0.5",    "MEM 0.25",   "MEM 0.12",   "MEM <=0.06"],
+    "B": ["",           "",           "",           "",           "",           "",           "",           "",           "",           "",           "",           ""],
+    "C": ["MEM 128",    "MEM 64",     "MEM 32",     "MEM 16",     "MEM 8",      "MEM 4",      "MEM 2",      "MEM 1",      "MEM 0.5",    "MEM 0.25",   "MEM 0.12",   "MEM <=0.06"],
+    "D": ["",           "",           "",           "",           "",           "",           "",           "",           "",           "",           "",           ""],
+    "E": ["MEM 128",    "MEM 64",     "MEM 32",     "MEM 16",     "MEM 8",      "MEM 4",      "MEM 2",      "MEM 1",      "MEM 0.5",    "MEM 0.25",   "MEM 0.12",   "MEM <=0.06"],
+    "F": ["",           "",           "",           "",           "",           "",           "",           "",           "",           "",           "",           "GC"],
+    "G": ["",           "",           "",           "",           "",           "",           "",           "",           "",           "",           "",           ""],
+    "H": ["",           "",           "",           "",           "",           "",           "",           "",           "",           "",           "",           "NC"]
+  },
+  "breakpoints": {
+    "MEM": {"upper": 8, "lower": 2}
+  }
+}

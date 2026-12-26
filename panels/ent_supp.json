@@ -1,0 +1,23 @@
+{
+  "name": "ENT Supp",
+  "file_names": ["ENT Supp"],
+  "worksheet_names": ["ENT Supp"],
+  "family": "Enterobacterales",
+  "mic_decreases": "left to right",
+  "plate": {
+    "A": ["AMK 256",        "AMK 128",        "AMK 64",         "AMK 32",         "AMK 16",         "AMK 8",          "AMK 4",          "AMK <=2",        "",               "",               "",               ""],
+    "B": ["TMP-SMX 32",     "TMP-SMX 16",     "TMP-SMX 8",      "TMP-SMX 4",      "TMP-SMX 2",      "TMP-SMX 1",      "TMP-SMX 0.5",    "TMP-SMX <=0.25", "",               "",               "",               ""],
+    "C": ["ETP 8",          "ETP 4",          "ETP 2",          "ETP 1",          "ETP 0.5",        "ETP 0.25",       "ETP 0.125",      "ETP <=0.06",     "",               "",               "",               ""],
+    "D": ["FOX 128",        "FOX 64",         "FOX 32",         "FOX 16",         "FOX 8",          "FOX 4",          "FOX 2",          "FOX 1",          "FOX <=0.5",      "",               "",               ""],
+    "E": ["",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "",               ""],
+    "F": ["",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "",               ""],
+    "G": ["",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "GC"],
+    "H": ["",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "NC"]
+  },
+  "breakpoints": {
+    "AMK": {"upper": 16, "lower": 4},
+    "TMP-SMX": {"upper": 4, "lower": null},
+    "ETP": {"upper": 2, "lower": 0.5},
+    "FOX": {"upper": 16, "lower": 4}
+  }
+}

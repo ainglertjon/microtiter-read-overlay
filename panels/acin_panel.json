@@ -1,0 +1,26 @@
+{
+  "name": "ACIN Panel",
+  "file_names": ["ACIN Panel"],
+  "worksheet_names": ["ACIN Panel", "ACIN Panel_v2"],
+  "family": "Acinetobacter",
+  "mic_decreases": "left to right",
+  "plate": {
+    "A": ["AMP-SUB 512",    "AMP-SUB 256",    "AMP-SUB 128",    "AMP-SUB 64",     "AMP-SUB 32",     "AMP-SUB 16",     "AMP-SUB 8",      "AMP-SUB 4",      "AMP-SUB 2",      "AMP-SUB 1",      "AMP-SUB 0.5",    "AMP-SUB <=0.25"],
+    "B": ["",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "",               ""],
+    "C": ["FEP 512",        "FEP 256",        "FEP 128",        "FEP 64",         "FEP 32",         "FEP 16",         "FEP 8",          "FEP 4",          "FEP 2",          "FEP 1",          "FEP 0.5",        "FEP <=0.25"],
+    "D": ["PIP-TAZ 1024",   "PIP-TAZ 512",    "PIP-TAZ 256",    "PIP-TAZ 128",    "PIP-TAZ 64",     "PIP-TAZ 32",     "PIP-TAZ 16",     "PIP-TAZ 8",      "PIP-TAZ 4",      "PIP-TAZ 2",      "PIP-TAZ 1",      "PIP-TAZ <=0.5"],
+    "E": ["MIN 32",         "MIN 16",         "MIN 8",          "MIN 4",          "MIN 2",          "MIN 1",          "MIN 0.5",        "MIN 0.25",       "MIN <=0.12",     "",               "",               ""],
+    "F": ["CIP 8",          "CIP 4",          "CIP 2",          "CIP 1",          "CIP 0.5",        "CIP 0.25",       "CIP 0.125",      "CIP 0.06",       "CIP <=0.03",     "",               "",               ""],
+    "G": ["SUL-DUR 32",     "SUL-DUR 16",     "SUL-DUR 8",      "SUL-DUR 4",      "SUL-DUR 2",      "SUL-DUR 1",      "SUL-DUR 0.5",    "SUL-DUR <=0.25", "",               "",               "",               "GC"],
+    "H": ["AMK 256",        "AMK 128",        "AMK 64",         "AMK 32",         "AMK 16",         "AMK 8",          "AMK 4",          "AMK 2",          "AMK 1",          "AMK <=0.5",      "",               "NC"]
+  },
+  "breakpoints": {
+    "AMP-SUB": {"upper": 32, "lower": 8},
+    "FEP": {"upper": null, "lower": null},
+    "PIP-TAZ": {"upper": 128, "lower": 16},
+    "MIN": {"upper": 4, "lower": 1},
+    "CIP": {"upper": 4, "lower": 1},
+    "SUL-DUR": {"upper": 16, "lower": 4},
+    "AMK": {"upper": 64, "lower": 16}
+  }
+}

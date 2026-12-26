@@ -1,0 +1,26 @@
+{
+  "name": "ENT Panel 1_v2",
+  "file_names": ["ENT Panel 1_v2"],
+  "worksheet_names": ["ENT Panel 1_v2"],
+  "family": "Enterobacterales",
+  "mic_decreases": "left to right",
+  "plate": {
+    "A": ["CIP 8",          "CIP 4",          "CIP 2",          "CIP 1",          "CIP 0.5",        "CIP 0.25",       "CIP 0.12",       "CIP 0.06",       "CIP <=0.03",     "",               "",               ""],
+    "B": ["AMP-SUB 512",    "AMP-SUB 256",    "AMP-SUB 128",    "AMP-SUB 64",     "AMP-SUB 32",     "AMP-SUB 16",     "AMP-SUB 8",      "AMP-SUB 4",      "AMP-SUB 2",      "AMP-SUB 1",      "AMP-SUB 0.5",    "AMP-SUB <=0.25"],
+    "C": ["PIP-TAZ 512",    "PIP-TAZ 256",    "PIP-TAZ 128",    "PIP-TAZ 64",     "PIP-TAZ 32",     "PIP-TAZ 16",     "PIP-TAZ 8",      "PIP-TAZ 4",      "PIP-TAZ 2",      "PIP-TAZ 1",      "PIP-TAZ 0.5",    "PIP-TAZ <=0.25"],
+    "D": ["MIN 256",        "MIN 128",        "MIN 64",         "MIN 32",         "MIN 16",         "MIN 8",          "MIN 4",          "MIN 2",          "MIN 1",          "MIN 0.5",        "MIN 0.25",       "MIN <=0.12"],
+    "E": ["MEM 64",         "MEM 32",         "MEM 16",         "MEM 8",          "MEM 4",          "MEM 2",          "MEM 1",          "MEM 0.5",        "MEM 0.25",       "MEM 0.12",       "MEM 0.06",       "MEM <=0.03"],
+    "F": ["C-T 128",        "C-T 64",         "C-T 32",         "C-T 16",         "C-T 8",          "C-T 4",          "C-T 2",          "C-T 1",          "C-T 0.5",        "C-T 0.25",       "C-T 0.12",       "C-T <=0.06"],
+    "G": ["",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "",               "GC"],
+    "H": ["CAZ-AVI 256",    "CAZ-AVI 128",    "CAZ-AVI 64",     "CAZ-AVI 32",     "CAZ-AVI 16",     "CAZ-AVI 8",      "CAZ-AVI 4",      "CAZ-AVI 2",      "CAZ-AVI 1",      "CAZ-AVI 0.5",    "CAZ-AVI <=0.25", "NC"]
+  },
+  "breakpoints": {
+    "CIP": {"upper": 1, "lower": 0.25},
+    "AMP-SUB": {"upper": 32, "lower": 8},
+    "PIP-TAZ": {"upper": 32, "lower": 8},
+    "MIN": {"upper": 16, "lower": 4},
+    "MEM": {"upper": 4, "lower": 1},
+    "C-T": {"upper": 8, "lower": 2},
+    "CAZ-AVI": {"upper": 16, "lower": null}
+  }
+}
