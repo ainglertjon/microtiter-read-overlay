@@ -977,14 +977,16 @@ class WorksheetReader:
     # 'Run 135 - 16 - 10/21/2026' on lab copies; de-identified copies have no date
     # and may read 'Run 10 Pos 16'
     _GROUP_HDR_RE = re.compile(r'(\d+)\s*\D{1,3}\s*(\d+)\s*\D{1,4}\s*(\d{1,2}/\d{1,2}/\d{4})'
-                               r'|R[uv]n\W{0,3}(\d+)\s*(?:P[o0]s\.?\s*([iIl](?!\w)|\d+)|\W{1,3}\s*(\d+))')     # 'Pos i' is Pos 1
+                               r'|R[uv]n\W{0,3}(\d+)\s*(?:P[o0]s\.?\s*([iIl](?!\w)|\d+)|\W{1,3}\s*(\d+))'      # 'Pos i' is Pos 1
+                               r'(?![\d/])'         # 'Run 135 - 10/21/2026' has no position: 10 is the month
+                               r'(?:\s*\D{1,4}\s*(\d{1,2}/\d{1,2}/\d{4}))?')
 
     @staticmethod
     def _hdr_parts(m):
         """(run, position, date) from a _GROUP_HDR_RE match, either form."""
         if m.group(1):
             return int(m.group(1)), int(m.group(2)), m.group(3)
-        return int(m.group(4)), int(re.sub(r'\D', '1', m.group(5) or m.group(6))), ''
+        return int(m.group(4)), int(re.sub(r'\D', '1', m.group(5) or m.group(6))), m.group(7) or ''
 
     def _column_model(self, p):
         """Column layout from the header rows. Replicate groups come from the
@@ -1032,8 +1034,8 @@ class WorksheetReader:
                 continue
             m = self._GROUP_HDR_RE.search(gh['text'].replace('\n', ' '))
             run_ocr, pos_ocr, date = self._hdr_parts(m) if m else (None, None, '')
-            if not date:
-                date = next((g['date'] for g in groups if g['date']), '')
+            run_m = re.search(r'R[uv]n\W{0,3}(\d+)', gh['text'])
+            run_hdr = run_ocr or (int(run_m.group(1)) if run_m else None)
             # Do Not Send is the last sub-column. When its header cell wasn't
             # detected, the last cell found is EUCAST / QC LO-IN-HI; the box is
             # then the space between that cell and the group's right edge.
@@ -1048,9 +1050,13 @@ class WorksheetReader:
                            'dns': dns,
                            'header_box': gh['box'],
                            'run_ocr': run_ocr, 'pos_ocr': pos_ocr,
-                           'date': date, 'pos': None})
+                           'date': _export_date(date), 'run_hdr': run_hdr, 'pos': None})
         if not groups:
             return None
+        # A date that didn't read is taken from another header of the same run
+        dates = {g['run_hdr']: g['date'] for g in reversed(groups) if g['run_hdr'] and g['date']}
+        for g in groups:
+            g['date'] = g['date'] or dates.get(g['run_hdr'], '')
         for g in groups:
             g['label_right'] = gx_left      # crops for Claude / review: labels + this group only
         # Identify Drug / Dilutions by their text; a header cell that wasn't
@@ -1857,8 +1863,12 @@ def status_from_cell(gray, cell):
 
 
 def _export_date(d):
+    """'09/06/2026' -> '9/6/2026'; '' for no date or an impossible (misread) one."""
     m = re.match(r'(\d{1,2})/(\d{1,2})/(\d{4})', d or '')
-    return f"{int(m.group(1))}/{int(m.group(2))}/{m.group(3)}" if m else ''
+    try:
+        return '{0.month}/{0.day}/{0.year}'.format(datetime(int(m[3]), int(m[1]), int(m[2]))) if m else ''
+    except ValueError:
+        return ''
 
 
 # ---------------------------------------------------------------------------
